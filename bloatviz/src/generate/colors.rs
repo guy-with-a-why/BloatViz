@@ -1,0 +1,312 @@
+use std::collections::HashMap;
+
+use rand::{SeedableRng, seq::SliceRandom};
+use strum::{EnumIter, IntoStaticStr, VariantNames};
+use suggest::Suggest;
+use tap::Conv;
+
+use crate::{
+    generate::{PathSegment, SizeInfo, SizedPathSegment},
+    style::{ColorBy, ColorTheme},
+    tree::{Arena, Node},
+};
+
+/// Determines what color to assign to the area associated with each symbol.
+///
+/// Handles theme (including reversing), coloring method and color mapping.
+#[derive(Debug, Clone, Copy)]
+pub struct Colorizer {
+    theme: ColorTheme,
+    reversed: bool,
+    map: ColorMap,
+    method: ColorBy,
+}
+
+/// How to map a symbol's "value" to a position on the gradient.
+///
+/// Through the [coloring method][ColorBy], each node gets assigned a "value" (which will be in the range 0-1, inclusive). These "values" then need to be mapped onto the color gradient, and this provides options on how to perform that mapping.
+#[derive(Debug, Clone, Copy, VariantNames, EnumIter, IntoStaticStr)]
+#[strum(serialize_all = "kebab-case")]
+#[non_exhaustive]
+pub enum ColorMap {
+    /// Perform no transformations.
+    None,
+    /// Linearly rescale such that `min_value -> 0` and `max_value -> 1`.
+    Rescale,
+    /// Separate (non-linearly) each value such that all differences between adjacent values are equal.
+    Uniform,
+    /// Perform a [rescale][Self::Rescale], followed by squaring each value. This has the effect of increacing contrast for high values while decreasing it for low ones.
+    Square,
+    /// Perform a [rescale][Self::Rescale], followed by square rooting each value. This has the opposite effect of [`Square`][Self::Square].
+    Sqrt,
+}
+
+impl ColorMap {
+    pub(crate) fn parse(s: String) -> Result<Self, String> {
+        use strum::{IntoEnumIterator, VariantNames};
+        if let Some(i) = Self::VARIANTS.iter().position(|p| *p == s) {
+            let e = Self::iter().nth(i).expect("valid index");
+            debug_assert_eq!(s, e.conv::<&'static str>());
+            Ok(e)
+        } else if let Some(sugg) = Self::VARIANTS.suggest(&s) {
+            Err(format!("did you mean '{sugg}'?"))
+        } else {
+            Err("unknown color map".to_owned())
+        }
+    }
+}
+
+impl Colorizer {
+    /// Create a new `Colorizer`.
+    ///
+    /// By default, the theme is not reversed.
+    #[must_use]
+    pub fn new(theme: ColorTheme, map: ColorMap, method: ColorBy) -> Self {
+        Self {
+            theme,
+            reversed: false,
+            map,
+            method,
+        }
+    }
+
+    /// Sets whether the theme is reversed.
+    #[must_use]
+    pub fn reverse(self, reversed: bool) -> Self {
+        Self { reversed, ..self }
+    }
+
+    /// Returns a CSS color representation for the data.
+    #[must_use]
+    pub fn color_node(&self, data: ColorData) -> String {
+        match self.theme {
+            ColorTheme::Huebow => {
+                format!("hsl({} 60% 60%)", data.0.value() * 360.)
+            }
+            ColorTheme::Colorous(other) => {
+                let c = match data.0.reversed(self.reversed) {
+                    InnerColorData::Rational { num, denom } => other.eval_rational(num, denom),
+                    InnerColorData::Real(f) => other.eval_continuous(f),
+                };
+                format!("rgb({} {} {})", c.r, c.g, c.b)
+            }
+        }
+    }
+
+    pub(super) fn paint_tree<'t, S>(
+        self,
+        tree: Arena<&'t SizedPathSegment<()>, S>,
+    ) -> Arena<SizedPathSegment<'t, ColorData>, S> {
+        let mut tree = match self.method {
+            ColorBy::Random => {
+                let mut rng = rand::rngs::StdRng::seed_from_u64(0);
+                let ids_len = tree.len();
+                let mut ids = (0..ids_len).collect::<Vec<_>>();
+                ids.shuffle(&mut rng);
+                tree.map(move |_, p| {
+                    p.clone().map_size(|_, _| {
+                        ColorData(InnerColorData::Rational {
+                            num: ids
+                                .pop()
+                                .expect("only called if `ids` is non-empty (tree has nodes)"),
+                            denom: ids_len - 1,
+                        })
+                    })
+                })
+            }
+            ColorBy::Depth => {
+                let tree_depths = tree
+                    .iter()
+                    .map(|node| (node.id(), tree.ancestors(node.id()).count()))
+                    .collect::<HashMap<_, _>>();
+                let max_depth = tree_depths.values().max().copied().unwrap_or(1);
+                tree.map(|id, p| {
+                    let i = *tree_depths.get(&id).expect("node is in tree");
+                    p.clone().map_size(|_, _| {
+                        ColorData(InnerColorData::Rational {
+                            num: i,
+                            denom: max_depth,
+                        })
+                    })
+                })
+            }
+            ColorBy::Characters => {
+                let c_tree = tree.map(|_, p| {
+                    let count = p.full().chars().count();
+                    p.clone().map_size(|_, _| count)
+                });
+                let max = c_tree.iter().map(|n| n.data().other().1).max().unwrap_or(1);
+                c_tree.map(|_, p| {
+                    p.map_size(|_, count| {
+                        ColorData(InnerColorData::Rational {
+                            num: count,
+                            denom: max,
+                        })
+                    })
+                })
+            }
+            ColorBy::SpecialCharacters => {
+                let sc_tree = tree.map(|_, p| {
+                    let count = crate::util::special_characters(p.full());
+                    p.clone().map_size(|_, _| count)
+                });
+                let max = sc_tree
+                    .iter()
+                    .map(|n| n.data().other().1)
+                    .max()
+                    .unwrap_or(1);
+                sc_tree.map(|_, p| {
+                    p.map_size(|_, count| {
+                        ColorData(InnerColorData::Rational {
+                            num: count,
+                            denom: max,
+                        })
+                    })
+                })
+            }
+            ColorBy::Vmsize => {
+                let max_size = tree
+                    .iter()
+                    .map(|p| p.data().total_size().vmsize)
+                    .max()
+                    .unwrap_or(1);
+
+                tree.map(|_, p| {
+                    p.clone().map_size(|s, _| {
+                        ColorData(InnerColorData::Rational {
+                            num: s.vmsize,
+                            denom: max_size,
+                        })
+                    })
+                })
+            }
+            ColorBy::Filesize => {
+                let max_size = tree
+                    .iter()
+                    .map(|p| p.data().total_size().filesize)
+                    .max()
+                    .unwrap_or(1);
+
+                tree.map(|_, p| {
+                    p.clone().map_size(|s, _| {
+                        ColorData(InnerColorData::Rational {
+                            num: s.filesize,
+                            denom: max_size,
+                        })
+                    })
+                })
+            }
+            ColorBy::Totalsize => {
+                let max_size = tree
+                    .iter()
+                    .map(|p: &Node<&PathSegment<'_, (SizeInfo, ())>>| {
+                        let s = p.data().total_size();
+                        s.vmsize + s.filesize
+                    })
+                    .max()
+                    .unwrap_or(1);
+
+                tree.map(|_, p| {
+                    p.clone().map_size(|s, _| {
+                        ColorData(InnerColorData::Rational {
+                            num: s.vmsize + s.filesize,
+                            denom: max_size,
+                        })
+                    })
+                })
+            }
+        };
+
+        // Colormap - rescale/normalize color range
+        let mut all_cols = tree
+            .iter_mut()
+            .map(|i| i.data_mut().other_mut())
+            .map(|(_, col)| col)
+            .collect::<Vec<_>>();
+
+        if let Some(min) = all_cols.iter().map(|c| c.0.value()).min_by(f64::total_cmp) {
+            let max = all_cols
+                .iter()
+                .map(|c| c.0.value())
+                .max_by(f64::total_cmp)
+                .expect("iterator is non-empty");
+            if matches!(
+                self.map,
+                ColorMap::Rescale | ColorMap::Square | ColorMap::Sqrt
+            ) {
+                if max == 1. && min == 0. { /* Already rescaled */ }
+                let diff = max - min;
+                if diff != 0. {
+                    for col in &mut all_cols {
+                        col.0 = InnerColorData::Real((col.0.value() - min) / diff);
+                    }
+                }
+            }
+            match self.map {
+                ColorMap::None => { /* Do nothing! */ }
+                ColorMap::Rescale => { /* Handled above */ }
+                ColorMap::Uniform => {
+                    all_cols.sort_unstable_by(|a, b| f64::total_cmp(&a.0.value(), &b.0.value()));
+                    let len = all_cols.len();
+                    for (i, col) in all_cols.into_iter().enumerate() {
+                        col.0 = InnerColorData::Rational {
+                            num: i,
+                            denom: len - 1,
+                        }
+                    }
+                }
+                ColorMap::Square => {
+                    for col in all_cols {
+                        col.0 = InnerColorData::Real(col.0.value().powi(2));
+                    }
+                }
+                ColorMap::Sqrt => {
+                    for col in all_cols {
+                        col.0 = InnerColorData::Real(col.0.value().sqrt());
+                    }
+                }
+            }
+        }
+        tree
+    }
+}
+
+/// An opaque type representing the "value" of a node[^1], which influences how it is colored.
+///
+/// [^1]: For a more in-depth explanation of a node's "value", see [`ColorMap`].
+#[derive(Debug, Clone, Copy)]
+pub struct ColorData(InnerColorData);
+
+#[derive(Debug, Clone, Copy)]
+enum InnerColorData {
+    Rational { num: usize, denom: usize },
+    Real(f64),
+}
+
+impl InnerColorData {
+    fn value(&self) -> f64 {
+        match *self {
+            Self::Rational { num, denom } => {
+                if denom == 0 {
+                    assert_eq!(num, 0);
+                    return 0.;
+                }
+                num as f64 / denom as f64
+            }
+            Self::Real(f) => f,
+        }
+    }
+
+    fn reversed(self, reversed: bool) -> Self {
+        if !reversed {
+            return self;
+        }
+        match self {
+            Self::Rational { num, denom } => Self::Rational {
+                num: denom - num,
+                denom,
+            },
+            Self::Real(f) => Self::Real(1. - f),
+        }
+    }
+}

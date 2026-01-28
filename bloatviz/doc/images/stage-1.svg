@@ -1,0 +1,546 @@
+<svg viewBox="0 0 1200 1078" xmlns="http://www.w3.org/2000/svg">
+<style>
+text { font-family:monospace; font-size:20px }
+#title { text-anchor:middle; font-size:24px; }
+#matched { text-anchor:end; }
+#search { text-anchor:end; opacity:0.3; cursor:pointer; }
+#search:hover, #search.show { opacity:1; }
+#subtitle { text-anchor:middle; font-color:rgb(160,160,160); }
+#unzoom { cursor:pointer; }
+#frames &gt; * { stroke:gray; stroke-width:0.3; }
+#frames &gt; *:hover { stroke:black; stroke-width:0.8; cursor:pointer; }
+.hide { display:none; }
+.parent { opacity:0.5; }
+
+</style>
+<script type="text/ecmascript">
+"use strict";
+
+var details_type, details_name, details_size, searchbtn, unzoombtn, matchedtxt, svg, searching, frames, known_font_width;
+function init(evt) {
+    details_type = document.getElementById("details-type").firstChild;
+    details_name = document.getElementById("details-name").firstChild;
+    details_size = document.getElementById("details-size").firstChild;
+    searchbtn = document.getElementById("search");
+    unzoombtn = document.getElementById("unzoom");
+    matchedtxt = document.getElementById("matched");
+    svg = document.getElementsByTagName("svg")[0];
+    frames = document.getElementById("frames");
+    // known_font_width = get_monospace_width(frames);
+    searching = 0;
+
+    searchbtn.classList.remove("hide");
+
+    // Use GET parameters to restore a visualization's state.
+    var params = get_params();
+    if (params.x &amp;&amp; params.y)
+        zoom(find_group(document.querySelector('[*|x-sv-x="' + params.x + '"][x-sv-y="' + params.y + '"]')));
+    if (params.s)
+        search(params.s);
+}
+// event listeners
+window.addEventListener("click", function(e) {
+    var target = find_group(e.target);
+    if (target) {
+        if (target.nodeName == "a") {
+            if (e.ctrlKey === false) return;
+            e.preventDefault();
+        }
+        if (target.classList.contains("parent")) {
+            var parent_id = target.attributes["x-parent-id"];
+            if (parent_id == undefined) {
+                unzoom();
+            } else {
+                var el = document.getElementById(parent_id.value);
+                if (el === null) {
+                    unzoom();
+                } else {
+                    zoom(el);
+                }
+            }
+        } else {
+            zoom(target);
+        }
+
+        // set parameters for zoom state
+        var el = target.querySelector("rect");
+        if (el &amp;&amp; el.attributes &amp;&amp; el.attributes.y &amp;&amp; el.attributes["x-sv-x"] &amp;&amp; el.attributes["x-sv-y"]) {
+            var params = get_params()
+            params.x = el.attributes["x-sv-x"].value;
+            params.y = el.attributes["x-sv-y"].value;
+            history.replaceState(null, null, parse_params(params));
+        }
+    }
+    else if (e.target.id == "unzoom") {
+        unzoom();
+
+        // remove zoom state
+        var params = get_params();
+        if (params.x) delete params.x;
+        if (params.y) delete params.y;
+        history.replaceState(null, null, parse_params(params));
+    }
+    else if (e.target.id == "search") search_prompt();
+}, false)
+// mouse-over for info
+// show
+window.addEventListener("mouseover", function(e) {
+    var target = find_group(e.target);
+    if (target) {
+        details_type.nodeValue = g_to_nametype(target);
+        details_name.nodeValue = g_to_text(target);
+        details_size.nodeValue = g_to_size(target);
+    }
+}, false)
+// clear
+window.addEventListener("mouseout", function(e) {
+    var target = find_group(e.target);
+    if (target) {
+        details_type.nodeValue = ' ';
+        details_name.nodeValue = ' ';
+        details_size.nodeValue = ' ';
+    }
+}, false)
+// ctrl-F for search
+window.addEventListener("keydown",function (e) {
+    if (e.keyCode === 114 || (e.ctrlKey &amp;&amp; e.keyCode === 70)) {
+        e.preventDefault();
+        search_prompt();
+    }
+}, false)
+// functions
+function get_params() {
+    var params = {};
+    var paramsarr = window.location.search.substr(1).split('&amp;');
+    for (var i = 0; i &lt; paramsarr.length; ++i) {
+        var tmp = paramsarr[i].split("=");
+        if (!tmp[0] || !tmp[1]) continue;
+        params[tmp[0]]  = decodeURIComponent(tmp[1]);
+    }
+    return params;
+}
+function parse_params(params) {
+    var uri = "?";
+    for (var key in params) {
+        uri += key + '=' + encodeURIComponent(params[key]) + '&amp;';
+    }
+    if (uri.slice(-1) == "&amp;")
+        uri = uri.substring(0, uri.length - 1);
+    if (uri == '?')
+        uri = window.location.href.split('?')[0];
+    return uri;
+}
+function find_child(node, selector) {
+    var children = node.querySelectorAll(selector);
+    if (children.length) return children[0];
+    return;
+}
+function find_group(node) {
+    if (!node) {
+        return;
+    }
+    var parent = node.parentElement;
+    if (!parent) return;
+    if (parent.id == "frames") return node;
+    return find_group(parent);
+}
+function orig_save(e, attr, val) {
+    if (e.attributes["x-sv-orig_" + attr] != undefined) return;
+    if (e.attributes[attr] == undefined) return;
+    if (val == undefined) val = e.attributes[attr].value;
+    e.setAttribute("x-sv-orig_" + attr, val);
+}
+function orig_load(e, attr) {
+    if (e.attributes["x-sv-orig_"+attr] == undefined) return;
+    e.attributes[attr].value = e.attributes["x-sv-orig_" + attr].value;
+    e.removeAttribute("x-sv-orig_" + attr);
+}
+function g_to_text(e) {
+    var text = find_child(e, "title").firstChild.nodeValue;
+    return (text)
+}
+function g_to_nametype(e) {
+    var text = e.attributes["x-nametype"].value;
+    return (text)
+}
+function g_to_size(e) {
+    var of = e.attributes["x-sv-own-file"].value;
+    var ov = e.attributes["x-sv-own-vm"].value;
+    var cf = e.attributes["x-sv-child-file"].value;
+    var cv = e.attributes["x-sv-child-vm"].value;
+    return "Filesize: " + of + "\tVmsize: " + ov + "\t\t\tChild filesize: " + cf + "\tChild vmsize: " + cv
+}
+function g_to_func(e) {
+    var func = g_to_text(e);
+    return (func.trim());
+}
+// zoom
+function zoom_reset(e) {
+    if (e.tagName == "rect") {
+        e.attributes.x.value = e.attributes["x-sv-x"].value;
+        e.attributes.y.value = e.attributes["x-sv-y"].value;
+        e.attributes.width.value = e.attributes["x-sv-w"].value;
+        e.attributes.height.value = e.attributes["x-sv-h"].value;
+    }
+    if (e.childNodes == undefined) return;
+    for(var i = 0, c = e.childNodes; i &lt; c.length; i++) {
+        zoom_reset(c[i]);
+    }
+}
+function zoom_child(e, x, y, zoomed_width_samples, zoomed_height_samples) {
+    if (e.tagName == "text") {
+        var parent_x = parseFloat(find_child(e.parentNode, "rect[x]").attributes.x.value);
+        e.attributes.x.value = format_percent(parent_x + (100 * 3 / frames.attributes.width.value));
+        var parent_y = parseFloat(find_child(e.parentNode, "rect[y]").attributes.y.value);
+        e.attributes.y.value = format_percent(parent_y + (100 * 3 / frames.attributes.height.value));
+    } else if (e.tagName == "rect") {
+        e.attributes.x.value = format_percent(100 * (parseFloat(e.attributes["x-sv-x"].value) - x) / zoomed_width_samples);
+        e.attributes.width.value = format_percent(100 * parseFloat(e.attributes["x-sv-w"].value) / zoomed_width_samples);
+        e.attributes.y.value = format_percent(100 * (parseFloat(e.attributes["x-sv-y"].value) - y) / zoomed_height_samples);
+        e.attributes.height.value = format_percent(100 * parseFloat(e.attributes["x-sv-h"].value) / zoomed_height_samples);
+    }
+    if (e.childNodes == undefined) return;
+    for(var i = 0, c = e.childNodes; i &lt; c.length; i++) {
+        zoom_child(c[i], x, y, zoomed_width_samples, zoomed_height_samples);
+    }
+}
+function zoom_parent(e) {
+    if (e.attributes) {
+        if (e.attributes.x != undefined) {
+            e.attributes.x.value = "0.0%";
+        }
+        if (e.attributes.y != undefined) {
+            e.attributes.y.value = "0.0%";
+        }
+        if (e.attributes.width != undefined) {
+            e.attributes.width.value = "100.0%";
+        }
+        if (e.attributes.height != undefined) {
+            e.attributes.height.value = "100.0%";
+        }
+    }
+    if (e.childNodes == undefined) return;
+    for(var i = 0, c = e.childNodes; i &lt; c.length; i++) {
+        zoom_parent(c[i]);
+    }
+}
+function zoom(node) {
+    var attr = find_child(node, "rect").attributes;
+    var width = parseFloat(attr["x-sv-w"].value);
+    var height = parseFloat(attr["x-sv-h"].value);
+    var xmin = parseFloat(attr["x-sv-x"].value);
+    var ymin = parseFloat(attr["x-sv-y"].value);
+    var xmax = xmin + width;
+    var ymax = ymin + height;
+    unzoombtn.classList.remove("hide");
+    var el = frames.children;
+    var to_update_text = [];
+    for (var i = 0; i &lt; el.length; i++) {
+        var e = el[i];
+        var a = find_child(e, "rect").attributes;
+        var ex = parseFloat(a["x-sv-x"].value);
+        var ew = parseFloat(a["x-sv-w"].value);
+        var ey = parseFloat(a["x-sv-y"].value);
+        var eh = parseFloat(a["x-sv-h"].value);
+
+        if (ex == xmin &amp;&amp; ey == ymin &amp;&amp; ew == width &amp;&amp; eh == height) {
+            // Self
+            e.classList.remove("hide");
+            e.classList.add("parent");
+            zoom_parent(e);
+            to_update_text.push(e);
+        } else if (ex &gt; xmin &amp;&amp; ex &lt; xmax &amp;&amp; ew &lt; width &amp;&amp; ey &gt; ymin &amp;&amp; ey &lt; ymax &amp;&amp; eh &lt; height) {
+            // Child
+            e.classList.remove("hide");
+            e.classList.remove("parent");
+            zoom_child(e, xmin, ymin, width, height);
+            to_update_text.push(e);
+        } else {
+            // Not
+            e.classList.add("hide");
+            e.classList.remove("parent");
+        }
+    }
+}
+function unzoom() {
+    unzoombtn.classList.add("hide");
+    var el = frames.children;
+    for(var i = 0; i &lt; el.length; i++) {
+        el[i].classList.remove("parent");
+        el[i].classList.remove("hide");
+        zoom_reset(el[i]);
+    }
+}
+// search
+function reset_search() {
+    var el = document.querySelectorAll("#frames rect");
+    for (var i = 0; i &lt; el.length; i++) {
+        orig_load(el[i], "fill")
+    }
+    var params = get_params();
+    delete params.s;
+    history.replaceState(null, null, parse_params(params));
+}
+function search_prompt() {
+    if (!searching) {
+        var term = prompt("Enter a search term (regexp " +
+            "allowed, eg: ^ext4_)", "");
+        if (term != null) {
+            search(term)
+        }
+    } else {
+        reset_search();
+        searching = 0;
+        searchbtn.classList.remove("show");
+        searchbtn.firstChild.nodeValue = "Search"
+        matchedtxt.classList.add("hide");
+        matchedtxt.firstChild.nodeValue = ""
+    }
+}
+function search(term) {
+    var re = new RegExp(term, "i");
+    var el = frames.children;
+    var matches = new Object();
+    var maxwidth = 0;
+    var maxheight = 0;
+    for (var i = 0; i &lt; el.length; i++) {
+        var e = el[i];
+        var func = g_to_func(e);
+        var rect = find_child(e, "rect");
+        if (func == null || rect == null)
+            continue;
+        // Save max width. Only works as we have a root frame
+        // console.log(rect.attributes);
+        var w = parseFloat(rect.attributes["x-sv-w"].value);
+        if (w &gt; maxwidth)
+            maxwidth = w;
+        var h = parseFloat(rect.attributes["x-sv-h"].value);
+            if (h &gt; maxheight)
+                maxheight = h;
+        if (!func.match(re)) {
+            // highlight
+            var x = parseFloat(rect.attributes["x-sv-x"].value);
+            var y = parseFloat(rect.attributes["x-sv-y"].value);
+            orig_save(rect, "fill");
+            rect.attributes.fill.value = "color-mix(in hsl, rgb(0,0,0) 60%, " + rect.attributes["fill"].value + ")";
+            // remember matches
+            if (matches[(x,y)] == undefined) {
+                matches[(x,y)] = w;
+            } else {
+                if (w &gt; matches[(x,y)]) {
+                    // overwrite with parent
+                    matches[(x,y)] = w;
+                }
+            }
+            searching = 1;
+        }
+    }
+    if (!searching)
+        return;
+    var params = get_params();
+    params.s = term;
+    history.replaceState(null, null, parse_params(params));
+
+    searchbtn.classList.add("show");
+    searchbtn.firstChild.nodeValue = "Reset Search";
+}
+function format_percent(n) {
+    return n.toFixed(4) + "%";
+}
+
+</script>
+<text fill="black" id="title" x="50%" y="36">
+
+Fullsymbols: bloatviz
+</text>
+<text fill="black" id="details-type" x="10" y="1015">
+
+
+</text>
+<text fill="black" id="details-name" x="10" y="1038">
+
+
+</text>
+<text fill="black" id="details-size" x="10" y="1061">
+
+
+</text>
+<text class="hide" fill="black" id="unzoom" x="10" y="24">
+
+Reset Zoom
+</text>
+<text class="hide" fill="black" id="search" x="1190" y="24">
+
+Search
+</text>
+<text fill="black" id="matched" x="1190" y="2062">
+
+
+</text>
+<svg height="900" id="frames" onload="init(evt)" width="1180" x="10" xmlns="http://www.w3.org/2000/svg" y="60">
+<g class="item" id="node-1" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="2503510" x-sv-own-vm="2503510">
+<title>[section .text]</title>
+<rect fill="hsl(351.2195121951219 60% 60%)" height="455.41134203465367" width="643.6738547393278" x="0" x-sv-h="455.41134203465367" x-sv-w="643.6738547393278" x-sv-x="0" x-sv-y="0" y="0"/>
+</g>
+<g class="item" id="node-2" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="2444015" x-sv-own-vm="2444015">
+<title>[section .rodata]</title>
+<rect fill="hsl(254.6341463414634 60% 60%)" height="444.58865796534633" width="643.6738547393278" x="0" x-sv-h="444.58865796534633" x-sv-w="643.6738547393278" x-sv-x="0" x-sv-y="455.41134203465367" y="455.41134203465367"/>
+</g>
+<g class="item" id="node-3" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="1945896" x-sv-own-vm="1945896">
+<title>[section .rela.dyn]</title>
+<rect fill="hsl(289.7560975609756 60% 60%)" height="413.8759114134379" width="536.3261452606722" x="643.6738547393278" x-sv-h="413.8759114134379" x-sv-w="536.3261452606722" x-sv-x="643.6738547393278" x-sv-y="0" y="0"/>
+</g>
+<g class="item" id="node-4" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="1394256" x-sv-own-vm="1394256">
+<title>[section .data.rel.ro]</title>
+<rect fill="hsl(245.85365853658539 60% 60%)" height="486.12408858656215" width="327.171054531239" x="643.6738547393278" x-sv-h="486.12408858656215" x-sv-w="327.171054531239" x-sv-x="643.6738547393278" x-sv-y="413.8759114134379" y="413.8759114134379"/>
+</g>
+<g class="item" id="node-5" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="447312" x-sv-own-vm="447312">
+<title>[section .data]</title>
+<rect fill="hsl(316.0975609756098 60% 60%)" height="243.96167314260487" width="209.1550907294332" x="970.8449092705669" x-sv-h="243.96167314260487" x-sv-w="209.1550907294332" x-sv-x="970.8449092705669" x-sv-y="413.8759114134379" y="413.8759114134379"/>
+</g>
+<g class="item" id="node-6" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="307764" x-sv-own-vm="307764">
+<title>[section .eh_frame]</title>
+<rect fill="hsl(43.90243902439024 60% 60%)" height="167.85290887134852" width="209.1550907294332" x="970.8449092705669" x-sv-h="167.85290887134852" x-sv-w="209.1550907294332" x-sv-x="970.8449092705669" x-sv-y="657.8375845560428" y="657.8375845560428"/>
+</g>
+<g class="item" id="node-7" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="55607" x-sv-own-vm="55607">
+<title>[section .gcc_except_table]</title>
+<rect fill="hsl(114.14634146341463 60% 60%)" height="74.30950657260875" width="85.36199994269016" x="970.8449092705669" x-sv-h="74.30950657260875" x-sv-w="85.36199994269016" x-sv-x="970.8449092705669" x-sv-y="825.6904934273913" y="825.6904934273913"/>
+</g>
+<g class="item" id="node-8" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="47292" x-sv-own-vm="47292">
+<title>[section .eh_frame_hdr]</title>
+<rect fill="hsl(210.73170731707316 60% 60%)" height="74.30950657260875" width="72.59768916304968" x="1056.206909213257" x-sv-h="74.30950657260875" x-sv-w="72.59768916304968" x-sv-x="1056.206909213257" x-sv-y="825.6904934273913" y="825.6904934273913"/>
+</g>
+<g class="item" id="node-9" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="7376" x-sv-own-vm="7376">
+<title>[section .dynstr]</title>
+<rect fill="hsl(70.2439024390244 60% 60%)" height="32.8699802386544" width="26.56283640801648" x="1128.8045983763066" x-sv-h="32.8699802386544" x-sv-w="26.56283640801648" x-sv-x="1128.8045983763066" x-sv-y="825.6904934273913" y="825.6904934273913"/>
+</g>
+<g class="item" id="node-10" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="6840" x-sv-own-vm="6840">
+<title>[section .dynsym]</title>
+<rect fill="hsl(184.39024390243904 60% 60%)" height="32.8699802386544" width="24.632565215676888" x="1155.367434784323" x-sv-h="32.8699802386544" x-sv-w="24.632565215676888" x-sv-x="1155.367434784323" x-sv-y="825.6904934273913" y="825.6904934273913"/>
+</g>
+<g class="item" id="node-12" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="3960" x-sv-own-vm="3960">
+<title>[section .rela.plt]</title>
+<rect fill="hsl(280.9756097560976 60% 60%)" height="22.996149703259423" width="21.190947050258774" x="1128.8045983763066" x-sv-h="22.996149703259423" x-sv-w="21.190947050258774" x-sv-x="1128.8045983763066" x-sv-y="858.5604736660457" y="858.5604736660457"/>
+</g>
+<g class="item" id="node-11" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="0" x-sv-own-vm="6352">
+<title>[section .bss]</title>
+<rect fill="hsl(17.5609756097561 60% 60%)" height="18.44337663069493" width="21.190947050258774" x="1128.8045983763066" x-sv-h="18.44337663069493" x-sv-w="21.190947050258774" x-sv-x="1128.8045983763066" x-sv-y="881.5566233693052" y="881.5566233693052"/>
+</g>
+<g class="item" id="node-14" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="2656" x-sv-own-vm="2656">
+<title>[section .plt]</title>
+<rect fill="hsl(263.4146341463415 60% 60%)" height="18.346954816299842" width="19.342677511418028" x="1149.9955454265653" x-sv-h="18.346954816299842" x-sv-w="19.342677511418028" x-sv-x="1149.9955454265653" x-sv-y="858.5604736660457" y="858.5604736660457"/>
+</g>
+<g class="item" id="node-13" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="0" x-sv-own-vm="2928">
+<title>[section .relro_padding]</title>
+<rect fill="hsl(140.4878048780488 60% 60%)" height="18.346954816299842" width="10.661777062016563" x="1169.3382229379833" x-sv-h="18.346954816299842" x-sv-w="10.661777062016563" x-sv-x="1169.3382229379833" x-sv-y="858.5604736660457" y="858.5604736660457"/>
+</g>
+<g class="item" id="node-16" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="1344" x-sv-own-vm="1344">
+<title>[section .got.plt]</title>
+<rect fill="hsl(272.1951219512195 60% 60%)" height="11.973925972117154" width="10.237620448513859" x="1149.9955454265653" x-sv-h="11.973925972117154" x-sv-w="10.237620448513859" x-sv-x="1149.9955454265653" x-sv-y="876.9074284823455" y="876.9074284823455"/>
+</g>
+<g class="item" id="node-17" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="1248" x-sv-own-vm="1248">
+<title>[section .got]</title>
+<rect fill="hsl(105.36585365853658 60% 60%)" height="11.118645545537357" width="10.237620448513859" x="1149.9955454265653" x-sv-h="11.118645545537357" x-sv-w="10.237620448513859" x-sv-x="1149.9955454265653" x-sv-y="888.8813544544627" y="888.8813544544627"/>
+</g>
+<g class="item" id="node-15" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="2240" x-sv-own-vm="0">
+<title>[ELF Section Headers]</title>
+<rect fill="hsl(342.4390243902439 60% 60%)" height="9.785728376758628" width="12.354271328075457" x="1160.233165875079" x-sv-h="9.785728376758628" x-sv-w="12.354271328075457" x-sv-x="1160.233165875079" x-sv-y="876.9074284823455" y="876.9074284823455"/>
+</g>
+<g class="item" id="node-18" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="672" x-sv-own-vm="672">
+<title>[ELF Program Headers]</title>
+<rect fill="hsl(131.70731707317074 60% 60%)" height="9.785728376758628" width="7.412562796845274" x="1172.5874372031544" x-sv-h="9.785728376758628" x-sv-w="7.412562796845274" x-sv-x="1172.5874372031544" x-sv-y="876.9074284823455" y="876.9074284823455"/>
+</g>
+<g class="item" id="node-21" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="640" x-sv-own-vm="640">
+<title>[section .gnu.version_r]</title>
+<rect fill="hsl(87.80487804878048 60% 60%)" height="7.038330256341625" width="7.241427498539935" x="1160.233165875079" x-sv-h="7.038330256341625" x-sv-w="7.241427498539935" x-sv-x="1160.233165875079" x-sv-y="886.6931568591041" y="886.6931568591041"/>
+</g>
+<g class="item" id="node-22" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="570" x-sv-own-vm="570">
+<title>[section .gnu.version]</title>
+<rect fill="hsl(79.02439024390245 60% 60%)" height="6.2685128845542595" width="7.241427498539935" x="1160.233165875079" x-sv-h="6.2685128845542595" x-sv-w="7.241427498539935" x-sv-x="1160.233165875079" x-sv-y="893.7314871154457" y="893.7314871154457"/>
+</g>
+<g class="item" id="node-23" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="496" x-sv-own-vm="496">
+<title>[section .dynamic]</title>
+<rect fill="hsl(35.1219512195122 60% 60%)" height="5.779504551562486" width="7.027829962313206" x="1167.474593373619" x-sv-h="5.779504551562486" x-sv-w="7.027829962313206" x-sv-x="1167.474593373619" x-sv-y="886.6931568591041" y="886.6931568591041"/>
+</g>
+<g class="item" id="node-24" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="408" x-sv-own-vm="368">
+<title>[section .init_array]</title>
+<rect fill="hsl(8.78048780487805 60% 60%)" height="5.779504551562486" width="5.497576664067589" x="1174.5024233359322" x-sv-h="5.779504551562486" x-sv-w="5.497576664067589" x-sv-x="1174.5024233359322" x-sv-y="886.6931568591041" y="886.6931568591041"/>
+</g>
+<g class="item" id="node-19" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="661" x-sv-own-vm="0">
+<title>[Unmapped]</title>
+<rect fill="hsl(201.95121951219514 60% 60%)" height="3.777958092292617" width="5.913781271455504" x="1167.474593373619" x-sv-h="3.777958092292617" x-sv-w="5.913781271455504" x-sv-x="1167.474593373619" x-sv-y="892.4726614106665" y="892.4726614106665"/>
+</g>
+<g class="item" id="node-20" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="0" x-sv-own-vm="656">
+<title>[section .bss.rel.ro]</title>
+<rect fill="hsl(0 60% 60%)" height="3.7493804970407822" width="5.913781271455504" x="1167.474593373619" x-sv-h="3.7493804970407822" x-sv-w="5.913781271455504" x-sv-x="1167.474593373619" x-sv-y="896.2506195029591" y="896.2506195029591"/>
+</g>
+<g class="item" id="node-25" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="349" x-sv-own-vm="0">
+<title>[section .shstrtab]</title>
+<rect fill="hsl(149.2682926829268 60% 60%)" height="3.542874130380791" width="3.7157121559886095" x="1173.3883746450745" x-sv-h="3.542874130380791" x-sv-w="3.7157121559886095" x-sv-x="1173.3883746450745" x-sv-y="892.4726614106665" y="892.4726614106665"/>
+</g>
+<g class="item" id="node-27" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="136" x-sv-own-vm="136">
+<title>[section .gnu.hash]</title>
+<rect fill="hsl(219.5121951219512 60% 60%)" height="3.542874130380791" width="2.895913198936681" x="1177.104086801063" x-sv-h="3.542874130380791" x-sv-w="2.895913198936681" x-sv-x="1177.104086801063" x-sv-y="892.4726614106665" y="892.4726614106665"/>
+</g>
+<g class="item" id="node-26" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="178" x-sv-own-vm="0">
+<title>[section .comment]</title>
+<rect fill="hsl(237.07317073170734 60% 60%)" height="2.317760371547596" width="2.7305552509900273" x="1173.3883746450745" x-sv-h="2.317760371547596" x-sv-w="2.7305552509900273" x-sv-x="1173.3883746450745" x-sv-y="896.0155355410474" y="896.0155355410474"/>
+</g>
+<g class="item" id="node-28" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="64" x-sv-own-vm="64">
+<title>[ELF Header]</title>
+<rect fill="hsl(158.0487804878049 60% 60%)" height="1.6667040874050127" width="2.7305552509900273" x="1173.3883746450745" x-sv-h="1.6667040874050127" x-sv-w="2.7305552509900273" x-sv-x="1173.3883746450745" x-sv-y="898.333295912595" y="898.333295912595"/>
+</g>
+<g class="item" id="node-30" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="36" x-sv-own-vm="36">
+<title>[section .note.gnu.build-id]</title>
+<rect fill="hsl(193.1707317073171 60% 60%)" height="1.5192562325502752" width="1.36978944844774" x="1176.1189298960644" x-sv-h="1.5192562325502752" x-sv-w="1.36978944844774" x-sv-x="1176.1189298960644" x-sv-y="896.0155355410474" y="896.0155355410474"/>
+</g>
+<g class="item" id="node-31" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="34" x-sv-own-vm="34">
+<title>[section .debug_gdb_scripts]</title>
+<rect fill="hsl(333.6585365853659 60% 60%)" height="1.5192562325502752" width="1.2936900346450875" x="1177.4887193445122" x-sv-h="1.5192562325502752" x-sv-w="1.2936900346450875" x-sv-x="1177.4887193445122" x-sv-y="896.0155355410474" y="896.0155355410474"/>
+</g>
+<g class="item" id="node-33" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="32" x-sv-own-vm="32">
+<title>[section .note.ABI-tag]</title>
+<rect fill="hsl(228.29268292682926 60% 60%)" height="1.5192562325502752" width="1.2175906208424354" x="1178.7824093791571" x-sv-h="1.5192562325502752" x-sv-w="1.2175906208424354" x-sv-x="1178.7824093791571" x-sv-y="896.0155355410474" y="896.0155355410474"/>
+</g>
+<g class="item" id="node-34" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="28" x-sv-own-vm="28">
+<title>[section .interp]</title>
+<rect fill="hsl(166.82926829268294 60% 60%)" height="1.2782561173938023" width="1.23488594216122" x="1176.1189298960644" x-sv-h="1.2782561173938023" x-sv-w="1.23488594216122" x-sv-x="1176.1189298960644" x-sv-y="897.5347917735976" y="897.5347917735976"/>
+</g>
+<g class="item" id="node-35" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="26" x-sv-own-vm="26">
+<title>[LOAD #2 [R]]</title>
+<rect fill="hsl(175.60975609756096 60% 60%)" height="1.1869521090085307" width="1.23488594216122" x="1176.1189298960644" x-sv-h="1.1869521090085307" x-sv-w="1.23488594216122" x-sv-x="1176.1189298960644" x-sv-y="898.8130478909914" y="898.8130478909914"/>
+</g>
+<g class="item" id="node-29" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="0" x-sv-own-vm="48">
+<title>[section .tbss]</title>
+<rect fill="hsl(307.3170731707317 60% 60%)" height="1.2326041132011665" width="1.0411216374192955" x="1177.3538158382257" x-sv-h="1.2326041132011665" x-sv-w="1.0411216374192955" x-sv-x="1177.3538158382257" x-sv-y="897.5347917735976" y="897.5347917735976"/>
+</g>
+<g class="item" id="node-32" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="16" x-sv-own-vm="32">
+<title>[LOAD #5 [RW]]</title>
+<rect fill="hsl(96.58536585365854 60% 60%)" height="1.2326041132011665" width="1.0411216374192955" x="1177.3538158382257" x-sv-h="1.2326041132011665" x-sv-w="1.0411216374192955" x-sv-x="1177.3538158382257" x-sv-y="898.7673958867988" y="898.7673958867988"/>
+</g>
+<g class="item" id="node-36" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="23" x-sv-own-vm="23">
+<title>[section .init]</title>
+<rect fill="hsl(298.5365853658536 60% 60%)" height="1.5324267353311798" width="0.9465753348758766" x="1178.394937475645" x-sv-h="1.5324267353311798" x-sv-w="0.9465753348758766" x-sv-x="1178.394937475645" x-sv-y="897.5347917735976" y="897.5347917735976"/>
+</g>
+<g class="item" id="node-37" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="16" x-sv-own-vm="16">
+<title>[LOAD #4 [RW]]</title>
+<rect fill="hsl(360 60% 60%)" height="1.5324267353311798" width="0.6584871894788707" x="1179.341512810521" x-sv-h="1.5324267353311798" x-sv-w="0.6584871894788707" x-sv-x="1179.341512810521" x-sv-y="897.5347917735976" y="897.5347917735976"/>
+</g>
+<g class="item" id="node-38" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="16" x-sv-own-vm="16">
+<title>[section .tdata]</title>
+<rect fill="hsl(26.341463414634145 60% 60%)" height="0.932781491071153" width="0.733742868276456" x="1178.394937475645" x-sv-h="0.932781491071153" x-sv-w="0.733742868276456" x-sv-x="1178.394937475645" x-sv-y="899.0672185089288" y="899.0672185089288"/>
+</g>
+<g class="item" id="node-39" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="10" x-sv-own-vm="10">
+<title>[LOAD #3 [RX]]</title>
+<rect fill="hsl(61.463414634146346 60% 60%)" height="0.4909376268795542" width="0.8713196560782915" x="1179.1286803439216" x-sv-h="0.4909376268795542" x-sv-w="0.8713196560782915" x-sv-x="1179.1286803439216" x-sv-y="899.0672185089288" y="899.0672185089288"/>
+</g>
+<g class="item" id="node-40" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="9" x-sv-own-vm="9">
+<title>[section .fini]</title>
+<rect fill="hsl(122.92682926829269 60% 60%)" height="0.4418438641915988" width="0.6032213003618941" x="1179.1286803439216" x-sv-h="0.4418438641915988" x-sv-w="0.6032213003618941" x-sv-x="1179.1286803439216" x-sv-y="899.5581561358084" y="899.5581561358084"/>
+</g>
+<g class="item" id="node-41" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="8" x-sv-own-vm="0">
+<title>[section .fini_array]</title>
+<rect fill="hsl(324.8780487804878 60% 60%)" height="0.4418438641915988" width="0.2680983557163974" x="1179.7319016442834" x-sv-h="0.4418438641915988" x-sv-w="0.2680983557163974" x-sv-x="1179.7319016442834" x-sv-y="899.5581561358084" y="899.5581561358084"/>
+</g>
+</svg>
+</svg>

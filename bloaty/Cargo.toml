@@ -1,0 +1,27 @@
+[package]
+name = "bloatviz_bloaty"
+description = "Rust API to invoke Bloaty and parse the output."
+version = "1.0.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/CoreTechSecurity/BloatViz"
+homepage = "https://www.coretechsec.com/"
+keywords = [ "bloatviz", "bloaty", "bindings" ]
+categories = [ "api-bindings" ]
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+bloatviz_bloaty-sys = { path = "../bloaty-sys", optional = true, version = "1.0.0" }
+os_str_bytes = { version = "=7.1.1", optional = true }
+tap = "=1.0.1"
+either = "=1.15.0"
+thiserror = "=2.0.17"
+
+[features]
+default = []
+static = ["bloatviz_bloaty-sys", "os_str_bytes"]
+
+[package.metadata.docs.rs]
+rustc-args = ["--cfg", "static"]

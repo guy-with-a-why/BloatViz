@@ -1,0 +1,10 @@
+[workspace]
+members = ["bloatviz", "bloaty-sys", "bloaty"]
+resolver = "2"
+
+[profile.release]
+opt-level = "z"
+debug = true
+panic = "abort"
+lto = true
+codegen-units = 1

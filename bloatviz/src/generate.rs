@@ -1,0 +1,520 @@
+//! Generate an (interactive) SVG from symbols.
+//!
+//! See [`Generator::new(..)`][Generator::new] and [`Generator::write_to_path(..)`][Generator::write_to_path].
+
+use std::path::Path;
+
+use svg::node::{
+    Text,
+    element::{Group, Rectangle as SVGRectangle, Script, Style, Text as TextElem, Title},
+};
+use tap::Pipe;
+use thiserror::Error;
+
+use crate::{
+    style::SizeBy,
+    tree::{
+        Arena, Frozen, Node, NodeId,
+        map::{MapItem, Rectangle, TreemapLayout},
+    },
+    util::DebugIgnore,
+};
+
+mod colors;
+
+pub use colors::{ColorData, ColorMap, Colorizer};
+
+/// A single item as reported by Bloaty.
+#[derive(Debug, Clone)]
+pub struct BloatyItem<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) vmsize: usize,
+    pub(crate) filesize: usize,
+}
+
+/// Takes [`BloatyItem`]s and generates a visualizer for their sizes.
+#[derive(Clone, Debug)]
+pub struct Generator<'a> {
+    tree: DebugIgnore<Arena<SizedPathSegment<'a, ()>, Frozen>>,
+    color: Colorizer,
+    name: Option<&'a str>,
+    max_depth: Option<usize>,
+    size_by: SizeBy,
+}
+
+impl<'a> Generator<'a> {
+    /// Build a tree from the symbols Bloaty has returned, and create a `Generator` that contains that tree.
+    pub fn new(
+        items: Vec<BloatyItem<'a>>,
+        namespaces: Vec<String>,
+        excludes: Vec<String>,
+        split_on: &'a [String],
+        color: Colorizer,
+        size_by: SizeBy,
+    ) -> Result<Self, TreeError> {
+        fn splitter<'s, 'o: 's>(on: &'o [String], split: &'s str) -> impl Iterator<Item = &'s str> {
+            let mut parts = Box::new(std::iter::once(split)) as Box<dyn Iterator<Item = &str>>;
+            for splitter in on {
+                parts = Box::new(parts.flat_map(move |p| p.split(splitter)));
+            }
+            parts
+        }
+        let mut tree = Arena::new();
+        let root = tree.add(PathSegment::Root { other: () }, None);
+        for item in items {
+            if !(namespaces.is_empty() || namespaces.iter().any(|ns| item.name.starts_with(ns))) {
+                continue;
+            }
+            if excludes.iter().any(|ns| item.name.starts_with(ns)) {
+                continue;
+            }
+            let mut current = root;
+            let mut last = None;
+            for part in splitter(split_on, item.name) {
+                let existing = tree.children(current).find(|c| c.data().matches(part));
+                if let Some(existing) = existing {
+                    current = existing.id();
+                } else {
+                    let start_byte_diff = part.as_ptr() as usize - item.name.as_ptr() as usize;
+                    debug_assert_eq!(
+                        &item.name[start_byte_diff..start_byte_diff + part.len()],
+                        part
+                    );
+                    current = tree.add(
+                        PathSegment::Namespace {
+                            full: &item.name[0..start_byte_diff + part.len()],
+                            segment: part,
+                            other: (),
+                        },
+                        Some(current),
+                    );
+                }
+                last = Some(current);
+            }
+            if let Some(last_id) = last {
+                tree.get_mut(last_id)
+                    .data_mut()
+                    .promote(item.vmsize, item.filesize)?;
+            }
+        }
+        let old = tree.clone();
+        let tree = tree
+            .map(|id, p| {
+                let children_size = old
+                    .descendents(id)
+                    .skip(1)
+                    .map(|n| n.data().own_size())
+                    .reduce(|a, b| a + b)
+                    .unwrap_or_default();
+                p.with_children_size(children_size)
+            })
+            .freeze();
+        Ok(Self {
+            tree: DebugIgnore(tree),
+            color,
+            name: None,
+            max_depth: None,
+            size_by,
+        })
+    }
+
+    /// Sets the name that will appear at the top of the generated SVG.
+    pub fn set_name(&mut self, name: &'a str) {
+        self.name = Some(name);
+    }
+
+    /// Do not perform layout or generate shapes for symbols deeper than this.
+    pub fn set_max_depth(&mut self, max_depth: Option<usize>) {
+        self.max_depth = max_depth;
+    }
+
+    /// Generates the SVG data as a string.
+    #[must_use]
+    pub fn generate_string(&self) -> String {
+        self.generate_document().to_string()
+    }
+
+    /// Generate the output SVG at a given path.
+    pub fn write_to_path(&self, path: &Path) -> Result<(), std::io::Error> {
+        let doc = self.generate_document();
+        svg::save(path, &doc)
+    }
+
+    fn generate_document(&self) -> svg::Document {
+        fn layout_in<'t: 'a, 'a, S>(
+            tree: &'t Arena<SizedPathSegment<'a, ColorData>, S>,
+            bounds: Rectangle,
+            parent: NodeId,
+            size: SizeBy,
+        ) -> Vec<MapItem<(&'t SizedPathSegment<'a, ColorData>, NodeId)>> {
+            let mut items = tree
+                .children(parent)
+                .map(|n| n.as_map(size))
+                .collect::<Vec<_>>();
+            TreemapLayout::layout_items(&mut items, bounds);
+            items
+        }
+
+        fn recursively_layout_in<'t: 'a, 'a, S>(
+            tree: &'t Arena<SizedPathSegment<'a, ColorData>, S>,
+            bounds: Rectangle,
+            parent: NodeId,
+            depth: usize,
+            max_depth: Option<usize>,
+            size: SizeBy,
+        ) -> Vec<MapItem<(&'t SizedPathSegment<'a, ColorData>, NodeId)>> {
+            if max_depth.is_some_and(|max| depth >= max) {
+                return vec![];
+            }
+            let children = layout_in(tree, bounds, parent, size);
+            let mut descendents = Vec::new();
+            for child in &children {
+                let id = child.other().1;
+                descendents.extend(recursively_layout_in(
+                    tree,
+                    child.bounds().shrink_by(16., 16.),
+                    id,
+                    depth + 1,
+                    max_depth,
+                    size,
+                ));
+            }
+            let mut layout = children;
+            layout.extend(descendents);
+            layout
+        }
+
+        let tree = self.tree.as_ref();
+        let tree = self.color.paint_tree(tree);
+
+        let bounds = Rectangle::from_points(0., 0., 1180., 900.);
+        let items = {
+            let root = tree.root_nodes().take(2).collect::<Vec<_>>();
+            let [only] = *root else {
+                panic!("there should be exactly one root node")
+            };
+            recursively_layout_in(&tree, bounds, only.id(), 0, self.max_depth, self.size_by)
+        };
+
+        let frames = svg::node::element::SVG::new()
+            .set("onload", "init(evt)")
+            .set("id", "frames")
+            .set("x", 10)
+            .set("y", 60)
+            .set("width", 1180)
+            .set("height", 900);
+        let frames = items.into_iter().fold(frames, |s, item| {
+            let item_bounds = item.bounds();
+            let nametype = match item.other().0 {
+                crate::generate::PathSegment::Symbol { .. } => "Symbol",
+                crate::generate::PathSegment::Namespace { .. } => "Namespace",
+                crate::generate::PathSegment::Root { .. } => "Root",
+            };
+            let child_size = item.other().0.children_size();
+            let group = Group::new()
+                .set("class", "item")
+                .set("x-nametype", nametype)
+                .set("x-sv-own-file", item.other().0.own_size().filesize)
+                .set("x-sv-own-vm", item.other().0.own_size().vmsize)
+                .set("x-sv-child-file", child_size.filesize)
+                .set("x-sv-child-vm", child_size.vmsize)
+                .set("id", format!("node-{}", item.other().1.as_index()))
+                .pipe(|rect| {
+                    if let Some(parent) = tree.ancestors(item.other().1).nth(1) {
+                        rect.set("x-parent-id", format!("node-{}", parent.id().as_index()))
+                    } else {
+                        rect
+                    }
+                })
+                .add(Title::new("").add(Text::new(item.other().0.full())))
+                .add(
+                    SVGRectangle::new()
+                        .set("fill", self.color.color_node(item.other().0.other().1))
+                        .set("x", item_bounds.x)
+                        .set("y", item_bounds.y)
+                        .set("x-sv-x", item_bounds.x)
+                        .set("x-sv-y", item_bounds.y)
+                        .set("width", item_bounds.w)
+                        .set("height", item_bounds.h)
+                        .set("x-sv-w", item_bounds.w)
+                        .set("x-sv-h", item_bounds.h),
+                );
+            s.add(group)
+        });
+
+        svg::Document::new()
+            .set("viewBox", (0, 0, 1200, 1078))
+            .add(Style::new(include_str!("../include/style.css")))
+            .add(Script::new(include_str!("../include/script.js")).set("type", "text/ecmascript"))
+            .add(
+                TextElem::new("")
+                    .add(Text::new(self.name.unwrap_or("")))
+                    .set("id", "title")
+                    .set("fill", "black")
+                    .set("x", "50%")
+                    .set("y", 36),
+            )
+            .add(
+                TextElem::new("")
+                    .add(Text::new(""))
+                    .set("id", "details-type")
+                    .set("fill", "black")
+                    .set("x", 10)
+                    .set("y", 1015),
+            )
+            .add(
+                TextElem::new("")
+                    .add(Text::new(""))
+                    .set("id", "details-name")
+                    .set("fill", "black")
+                    .set("x", 10)
+                    .set("y", 1038),
+            )
+            .add(
+                TextElem::new("")
+                    .add(Text::new(""))
+                    .set("id", "details-size")
+                    .set("fill", "black")
+                    .set("x", 10)
+                    .set("y", 1061),
+            )
+            .add(
+                TextElem::new("")
+                    .add(Text::new("Reset Zoom"))
+                    .set("id", "unzoom")
+                    .set("class", "hide")
+                    .set("fill", "black")
+                    .set("x", 10)
+                    .set("y", 24),
+            )
+            .add(
+                TextElem::new("")
+                    .add(Text::new("Search"))
+                    .set("id", "search")
+                    .set("class", "hide")
+                    .set("fill", "black")
+                    .set("x", 1190)
+                    .set("y", 24),
+            )
+            .add(
+                TextElem::new("")
+                    .add(Text::new(""))
+                    .set("id", "matched")
+                    .set("fill", "black")
+                    .set("x", 1190)
+                    .set("y", 2062),
+            )
+            .add(frames)
+    }
+}
+
+impl SizeBy {
+    fn size<T>(self, path: &SizedPathSegment<T>) -> usize {
+        let total = path.total_size();
+        match self {
+            Self::Vmsize => total.vmsize,
+            Self::Filesize => total.filesize,
+            Self::Totalsize => total.vmsize + total.filesize,
+        }
+    }
+}
+
+impl<'a> Node<SizedPathSegment<'a, ColorData>> {
+    fn as_map(&'a self, size: SizeBy) -> MapItem<(&'a SizedPathSegment<'a, ColorData>, NodeId)> {
+        MapItem::new(size.size(self.data()) as f64, (self.data(), self.id()))
+    }
+}
+
+/// Holds size information for a single symbol, as reported by Bloaty.
+///
+/// Bloaty can discover two different sizes for each symbol: filesize and VM size.
+/// * Filesize is the number of bytes that the symbols takes up in the file on disk.
+/// * VM size is the number of bytes that the symbol will take up in memory when loaded.
+///
+/// It is important to note that these sizes can differ. For example, debug symbols may be included in a file but will not be loaded in memory, while there may be regions of memory that do not take space in the file but will be mapped to zero-initialized memory when loaded.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SizeInfo {
+    pub vmsize: usize,
+    pub filesize: usize,
+}
+
+impl std::ops::Add for SizeInfo {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        Self {
+            vmsize: self.vmsize + rhs.vmsize,
+            filesize: self.filesize + rhs.filesize,
+        }
+    }
+}
+
+pub(crate) type SizedPathSegment<'a, T> = PathSegment<'a, (SizeInfo, T)>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum PathSegment<'a, T> {
+    Namespace {
+        segment: &'a str,
+        full: &'a str,
+        other: T,
+    },
+    Symbol {
+        segment: &'a str,
+        full: &'a str,
+        size: SizeInfo,
+        other: T,
+    },
+    Root {
+        other: T,
+    },
+}
+
+impl<'a, T> PathSegment<'a, T> {
+    pub(crate) fn promote(&mut self, vmsize: usize, filesize: usize) -> Result<(), TreeError>
+    where
+        T: Default,
+    {
+        match *self {
+            Self::Root { .. } => Err(TreeError::PromotedRoot),
+            Self::Symbol { full, .. } => Err(TreeError::DuplicateSymbol(full.to_owned())),
+            Self::Namespace {
+                full,
+                segment,
+                ref mut other,
+            } => {
+                *self = Self::Symbol {
+                    full,
+                    segment,
+                    size: SizeInfo { vmsize, filesize },
+                    other: std::mem::take(other),
+                };
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn other(&self) -> &T {
+        let (Self::Symbol { other, .. } | Self::Namespace { other, .. } | Self::Root { other }) =
+            self;
+        other
+    }
+
+    pub(crate) fn other_mut(&mut self) -> &mut T {
+        let (Self::Symbol { other, .. } | Self::Namespace { other, .. } | Self::Root { other }) =
+            self;
+        other
+    }
+
+    pub(crate) fn matches(&self, segment: &str) -> bool {
+        self.segment().is_some_and(|s| s == segment)
+    }
+
+    pub(crate) fn segment(&self) -> Option<&str> {
+        match self {
+            Self::Namespace { segment, .. } | Self::Symbol { segment, .. } => Some(segment),
+            Self::Root { .. } => None,
+        }
+    }
+
+    pub(crate) fn full(&self) -> &str {
+        match self {
+            Self::Namespace { full, .. } | Self::Symbol { full, .. } => full,
+            Self::Root { .. } => "",
+        }
+    }
+
+    pub(crate) fn own_size(&self) -> SizeInfo {
+        match *self {
+            Self::Symbol { size, .. } => size,
+            _ => SizeInfo::default(),
+        }
+    }
+
+    fn map<U>(self, f: impl FnOnce(T) -> U) -> PathSegment<'a, U> {
+        match self {
+            Self::Root { other } => PathSegment::Root { other: f(other) },
+            Self::Namespace {
+                full,
+                segment,
+                other,
+            } => PathSegment::Namespace {
+                full,
+                segment,
+                other: f(other),
+            },
+            Self::Symbol {
+                full,
+                segment,
+                size,
+                other,
+            } => PathSegment::Symbol {
+                full,
+                segment,
+                size,
+                other: f(other),
+            },
+        }
+    }
+}
+
+impl<'a> PathSegment<'a, ()> {
+    pub(crate) fn with_children_size(self, children: SizeInfo) -> SizedPathSegment<'a, ()> {
+        match self {
+            Self::Namespace {
+                full,
+                segment,
+                other: _,
+            } => SizedPathSegment::Namespace {
+                full,
+                segment,
+                other: (children, ()),
+            },
+            Self::Symbol {
+                full,
+                segment,
+                size,
+                other: _,
+            } => SizedPathSegment::Symbol {
+                full,
+                segment,
+                size,
+                other: (children, ()),
+            },
+            Self::Root { .. } => SizedPathSegment::Root {
+                other: (children, ()),
+            },
+        }
+    }
+}
+
+impl<'a, T> SizedPathSegment<'a, T> {
+    pub(crate) fn total_size(&self) -> SizeInfo {
+        let s = self.own_size();
+        let c = self.children_size();
+        s + c
+    }
+
+    pub(crate) fn children_size(&self) -> SizeInfo {
+        self.other().0
+    }
+
+    pub(crate) fn map_size<U>(self, f: impl FnOnce(&SizeInfo, T) -> U) -> SizedPathSegment<'a, U> {
+        self.map(|(size, other)| (size, f(&size, other)))
+    }
+}
+
+/// Errors that can occur while constructing the symbol tree.
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum TreeError {
+    /// The same symbol appeared multiple times.
+    ///
+    /// This should not happen when using Bloaty's raw output.
+    #[error("symbol appears multiple times: {}", .0)]
+    DuplicateSymbol(String),
+    /// The (internal) root node of the tree was promoted to a symbol.
+    ///
+    /// This can only happen when using an invalid symbol name (that should be caught earlier anyway).
+    #[error("root node cannot be a symbol")]
+    PromotedRoot,
+}

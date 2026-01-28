@@ -1,0 +1,29 @@
+[package]
+name = "bloatviz_bloaty-sys"
+description = "Unsafe FFI bindings to invoke Bloaty"
+version = "1.0.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/CoreTechSecurity/BloatViz"
+homepage = "https://www.coretechsec.com/"
+keywords = [ "bloatviz", "bloaty", "ffi", "bindings" ]
+categories = [ "external-ffi-bindings" ]
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+# Default to off to prevent failures we can't control.
+test-ffi = []
+
+[dependencies]
+thiserror = "=2.0.17"
+libc = "=0.2.177"
+
+[build-dependencies]
+bindgen = "=0.72.1"
+cc = "=1.2.47"
+cmake = "=0.1.54"
+pkg-config = "=0.3.32"
+libc = "=0.2.177"

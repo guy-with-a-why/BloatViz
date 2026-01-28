@@ -1,0 +1,14 @@
+BloatViz
+Copyright 2026 CoreTech Security Services Ltd
+
+The Bloaty project included at bloaty-sys/bloaty was developed by Google Inc.
+(https://github.com/google/bloaty)
+Copyright 2016 Google Inc.
+
+The Treemap Layout at bloatviz/src/tree/map.rs is inspired by and derived from
+treemap-rs (https://github.com/bacongobbler/treemap-rs)
+Copyright 2021 Matthew Fisher
+
+The Interactive SVG behaviour including CSS and JS at bloatviz/include are
+inspired by and derived from the corresponding files src/flamegraph/ in
+inferno (https://github.com/jonhoo/inferno) initially developed by Jon Gjengset

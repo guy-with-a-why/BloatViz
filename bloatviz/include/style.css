@@ -1,0 +1,11 @@
+text { font-family:monospace; font-size:20px }
+#title { text-anchor:middle; font-size:24px; }
+#matched { text-anchor:end; }
+#search { text-anchor:end; opacity:0.3; cursor:pointer; }
+#search:hover, #search.show { opacity:1; }
+#subtitle { text-anchor:middle; color:rgb(160,160,160); }
+#unzoom { cursor:pointer; }
+#frames > * { stroke:gray; stroke-width:0.3; }
+#frames > *:hover { stroke:black; stroke-width:0.8; cursor:pointer; }
+.hide { display:none; }
+.parent { opacity:0.5; }

@@ -1,0 +1,3 @@
+[submodule "bloaty-sys/bloaty"]
+	path = bloaty-sys/bloaty
+	url = https://github.com/google/bloaty
