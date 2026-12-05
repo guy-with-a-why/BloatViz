@@ -112,6 +112,16 @@ mod tests {
     }
 
     #[test]
+    fn csv_output_stays_raw() {
+        let csv = "symbols,vmsize,filesize\nmain,10,20\n";
+        let fake = Fake::new(csv, "");
+        let mut args = Args::new("app".into());
+        args.csv();
+        let analysis = run(&args, &fake).unwrap();
+        assert!(matches!(analysis, Analysis::Raw(ref s) if s == csv));
+    }
+
+    #[test]
     fn any_stderr_is_an_error() {
         let fake = Fake::new("partial\n", "bloaty: unknown file type\n");
         let analysis = run(&tsv_args(), &fake).unwrap();
