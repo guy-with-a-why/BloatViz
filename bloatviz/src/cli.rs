@@ -66,6 +66,7 @@ pub enum IncludeName {
     Auto,
     /// Explicitly set the name
     Override {
+        /// The name to show.
         #[bpaf(long("name"), argument("NAME"), help("Explicitly set the name"))]
         name: String,
     },
@@ -374,6 +375,7 @@ pub enum CliError {
         #[source]
         ExtractError,
     ),
+    /// The namespace tree couldn't be built.
     #[error(transparent)]
     TreeError(#[from] TreeError),
     /// Could not save the raw Bloaty output (when the `--dump` argument is specified).
@@ -384,7 +386,12 @@ pub enum CliError {
     SaveError(#[source] std::io::Error),
     /// Bloaty failed, and we don't know why.
     #[error("bloaty failed in an unknown way")]
-    GenericFailure { stdout: String, stderr: String },
+    GenericFailure {
+        /// What Bloaty wrote to stdout.
+        stdout: String,
+        /// What Bloaty wrote to stderr.
+        stderr: String,
+    },
 }
 
 #[cfg(test)]

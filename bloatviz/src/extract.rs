@@ -1,3 +1,5 @@
+//! Runs Bloaty on a binary and reads the rows it reports.
+
 use std::path::{Path, PathBuf};
 
 use bloatviz_bloaty::{Analysis, InfoSource, data::Data, executor::CommandError};
@@ -87,6 +89,7 @@ impl<'a> Extractor<'a> {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ExtractError {
+    /// Running Bloaty failed.
     #[error(transparent)]
     Command(CommandError),
     /// No `bloaty` on `PATH`, and no path given for one.
