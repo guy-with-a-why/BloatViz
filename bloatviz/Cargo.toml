@@ -29,6 +29,9 @@ thiserror.workspace = true
 itertools.workspace = true
 either.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [features]
 default = ["color"]
 color = ["bpaf/bright-color"]
