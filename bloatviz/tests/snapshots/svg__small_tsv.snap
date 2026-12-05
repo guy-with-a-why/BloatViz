@@ -1,0 +1,86 @@
+---
+source: bloatviz/tests/svg.rs
+expression: svg
+---
+<svg viewBox="0 0 1200 1078" xmlns="http://www.w3.org/2000/svg">
+<style>
+[include/style.css]
+</style>
+<script type="text/ecmascript">
+[include/script.js]
+</script>
+<text fill="black" id="title" x="50%" y="36">
+
+Symbols: small
+</text>
+<text fill="black" id="details-type" x="10" y="1015">
+
+
+</text>
+<text fill="black" id="details-name" x="10" y="1038">
+
+
+</text>
+<text fill="black" id="details-size" x="10" y="1061">
+
+
+</text>
+<text class="hide" fill="black" id="unzoom" x="10" y="24">
+
+Reset Zoom
+</text>
+<text class="hide" fill="black" id="search" x="1190" y="24">
+
+Search
+</text>
+<text fill="black" id="matched" x="1190" y="2062">
+
+
+</text>
+<svg height="900" id="frames" onload="init(evt)" width="1180" x="10" xmlns="http://www.w3.org/2000/svg" y="60">
+<g class="item" id="node-1" x-nametype="Namespace" x-parent-id="node-0" x-sv-child-file="400" x-sv-child-vm="400" x-sv-own-file="0" x-sv-own-vm="0">
+<title>std</title>
+<rect fill="hsl(163.63636363636363 60% 60%)" height="900" width="887.2180451127819" x="0" x-sv-h="900" x-sv-w="887.2180451127819" x-sv-x="0" x-sv-y="0" y="0"/>
+</g>
+<g class="item" id="node-8" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="60" x-sv-own-vm="60">
+<title>main</title>
+<rect fill="hsl(98.18181818181817 60% 60%)" height="409.09090909090907" width="292.78195488721815" x="887.2180451127819" x-sv-h="409.09090909090907" x-sv-w="292.78195488721815" x-sv-x="887.2180451127819" x-sv-y="0" y="0"/>
+</g>
+<g class="item" id="node-9" x-nametype="Namespace" x-parent-id="node-0" x-sv-child-file="40" x-sv-child-vm="40" x-sv-own-file="0" x-sv-own-vm="0">
+<title>core</title>
+<rect fill="hsl(229.0909090909091 60% 60%)" height="272.72727272727275" width="292.78195488721815" x="887.2180451127819" x-sv-h="272.72727272727275" x-sv-w="292.78195488721815" x-sv-x="887.2180451127819" x-sv-y="409.09090909090907" y="409.09090909090907"/>
+</g>
+<g class="item" id="node-7" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="0" x-sv-own-vm="64">
+<title>[section .bss]</title>
+<rect fill="hsl(196.36363636363635 60% 60%)" height="218.1818181818182" width="292.78195488721815" x="887.2180451127819" x-sv-h="218.1818181818182" x-sv-w="292.78195488721815" x-sv-x="887.2180451127819" x-sv-y="681.8181818181818" y="681.8181818181818"/>
+</g>
+<g class="item" id="node-2" x-nametype="Namespace" x-parent-id="node-1" x-sv-child-file="200" x-sv-child-vm="200" x-sv-own-file="0" x-sv-own-vm="0">
+<title>std::fmt</title>
+<rect fill="hsl(360 60% 60%)" height="442" width="871.2180451127819" x="8" x-sv-h="442" x-sv-w="871.2180451127819" x-sv-x="8" x-sv-y="8" y="8"/>
+</g>
+<g class="item" id="node-4" x-nametype="Namespace" x-parent-id="node-1" x-sv-child-file="200" x-sv-child-vm="200" x-sv-own-file="0" x-sv-own-vm="0">
+<title>std::io</title>
+<rect fill="hsl(294.54545454545456 60% 60%)" height="442" width="871.2180451127819" x="8" x-sv-h="442" x-sv-w="871.2180451127819" x-sv-x="8" x-sv-y="450" y="450"/>
+</g>
+<g class="item" id="node-3" x-nametype="Symbol" x-parent-id="node-2" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="200" x-sv-own-vm="200">
+<title>std::fmt::write</title>
+<rect fill="hsl(261.8181818181818 60% 60%)" height="426" width="855.2180451127819" x="16" x-sv-h="426" x-sv-w="855.2180451127819" x-sv-x="16" x-sv-y="16" y="16"/>
+</g>
+<g class="item" id="node-5" x-nametype="Symbol" x-parent-id="node-4" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="120" x-sv-own-vm="120">
+<title>std::io::read</title>
+<rect fill="hsl(327.27272727272725 60% 60%)" height="426" width="513.1308270676691" x="16" x-sv-h="426" x-sv-w="513.1308270676691" x-sv-x="16" x-sv-y="458" y="458"/>
+</g>
+<g class="item" id="node-6" x-nametype="Symbol" x-parent-id="node-4" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="80" x-sv-own-vm="80">
+<title>std::io::write</title>
+<rect fill="hsl(130.9090909090909 60% 60%)" height="426" width="342.08721804511276" x="529.1308270676691" x-sv-h="426" x-sv-w="342.08721804511276" x-sv-x="529.1308270676691" x-sv-y="458" y="458"/>
+</g>
+<g class="item" id="node-10" x-nametype="Namespace" x-parent-id="node-9" x-sv-child-file="40" x-sv-child-vm="40" x-sv-own-file="0" x-sv-own-vm="0">
+<title>core::ptr</title>
+<rect fill="hsl(0 60% 60%)" height="256.72727272727275" width="276.78195488721815" x="895.2180451127819" x-sv-h="256.72727272727275" x-sv-w="276.78195488721815" x-sv-x="895.2180451127819" x-sv-y="417.09090909090907" y="417.09090909090907"/>
+</g>
+<g class="item" id="node-11" x-nametype="Symbol" x-parent-id="node-10" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="40" x-sv-own-vm="40">
+<title>core::ptr::drop</title>
+<rect fill="hsl(32.72727272727273 60% 60%)" height="240.72727272727275" width="260.78195488721815" x="903.2180451127819" x-sv-h="240.72727272727275" x-sv-w="260.78195488721815" x-sv-x="903.2180451127819" x-sv-y="425.09090909090907" y="425.09090909090907"/>
+</g>
+</svg>
+</svg>
