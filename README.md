@@ -2,9 +2,9 @@
 
 BloatViz shows what takes up space in a binary. It runs [bloaty](https://github.com/google/bloaty), groups the symbols it reports into namespaces and draws them as an interactive treemap in one SVG.
 
-<img src="bloatviz/doc/images/bloatviz.png" height="500" alt="Treemap of BloatViz's own binary, grouped by namespace" />
+<img src="https://raw.githubusercontent.com/guy-with-a-why/BloatViz/main/bloatviz/doc/images/bloatviz.png" height="500" alt="Treemap of BloatViz's own binary, grouped by namespace" />
 
-Open the [SVG](bloatviz/doc/images/bloatviz.svg) in a browser to use it. Click a box to zoom in, hover for its sizes and press Ctrl+F to search with a regex. GitHub's preview is static.
+Open the [SVG](https://github.com/guy-with-a-why/BloatViz/blob/main/bloatviz/doc/images/bloatviz.svg) in a browser to use it. Click a box to zoom in, hover for its sizes and press Ctrl+F to search with a regex. GitHub's preview is static.
 
 ## Install
 
@@ -35,12 +35,12 @@ This writes `myapp.svg` to the current directory. The options most binaries need
 - `-N` and `-X` keep or drop namespaces.
 - `--size-by`, `--color-by`, `--theme` and `--map-colors` change how boxes are sized and coloured.
 
-`bloatviz --help --help` and the [argument reference](bloatviz/doc/arg-reference.md) cover every option. The [walkthrough](bloatviz/doc/diagram-walkthrough.md) builds a full diagram step by step.
+`bloatviz --help --help` and the [argument reference](https://github.com/guy-with-a-why/BloatViz/blob/main/bloatviz/doc/arg-reference.md) cover every option. The [walkthrough](https://github.com/guy-with-a-why/BloatViz/blob/main/bloatviz/doc/diagram-walkthrough.md) builds a full diagram step by step.
 
 BloatViz is tested mainly on `x86_64-unknown-linux-gnu`. On macOS, generate debug info with `dsymutil` and pass the `.dSYM` with `--debug-file`.
 
 ## Licence
 
-Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache 2.0. See [LICENSE](https://github.com/guy-with-a-why/BloatViz/blob/main/LICENSE) and [NOTICE](https://github.com/guy-with-a-why/BloatViz/blob/main/NOTICE).
 
 BloatViz builds on [bloaty](https://github.com/google/bloaty), SVG work from [flamegraph-rs](https://github.com/flamegraph-rs/flamegraph) and [inferno](https://github.com/jonhoo/inferno) and the layout from [treemap-rs](https://github.com/bacongobbler/treemap-rs).

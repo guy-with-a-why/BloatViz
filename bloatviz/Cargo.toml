@@ -8,7 +8,7 @@ repository = "https://github.com/CoreTechSecurity/BloatViz"
 homepage = "https://www.coretechsec.com/"
 keywords = [ "bloatviz", "bloaty", "binary", "size", "visualizer" ]
 categories = [ "command-line-utilities", "visualization", "development-tools", "development-tools::profiling" ]
-readme = "doc/readme.md"
+readme = "../README.md"
 
 [[bin]]
 name = "bloatviz"
