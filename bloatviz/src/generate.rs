@@ -661,4 +661,52 @@ mod tests {
         let err = generator(&items, &[], &[], &split).unwrap_err();
         assert!(matches!(err, TreeError::DuplicateSymbol(ref s) if s == "std::fmt"));
     }
+
+    #[test]
+    fn namespace_keeps_only_matches() {
+        let split = strings(&["::"]);
+        let tree = render(&generator(ITEMS, &["std"], &[], &split).unwrap());
+        let expected = concat!(
+            "std 18/23\n",
+            "  io 15/20\n",
+            "    read 10/20 sym\n",
+            "    write 5/0 sym\n",
+            "  fmt 3/3 sym\n",
+        );
+        assert_eq!(tree, expected);
+    }
+
+    #[test]
+    fn each_namespace_keeps_its_matches() {
+        let split = strings(&["::"]);
+        let tree = render(&generator(ITEMS, &["std::io", "main"], &[], &split).unwrap());
+        let expected = concat!(
+            "std 15/20\n",
+            "  io 15/20\n",
+            "    read 10/20 sym\n",
+            "    write 5/0 sym\n",
+            "main 1/2 sym\n",
+        );
+        assert_eq!(tree, expected);
+    }
+
+    #[test]
+    fn exclude_drops_matches() {
+        let split = strings(&["::"]);
+        let tree = render(&generator(ITEMS, &[], &["std::io"], &split).unwrap());
+        assert_eq!(tree, "std 3/3\n  fmt 3/3 sym\nmain 1/2 sym\n");
+    }
+
+    #[test]
+    fn exclude_wins_inside_a_namespace() {
+        let split = strings(&["::"]);
+        let tree = render(&generator(ITEMS, &["std"], &["std::fmt"], &split).unwrap());
+        let expected = concat!(
+            "std 15/20\n",
+            "  io 15/20\n",
+            "    read 10/20 sym\n",
+            "    write 5/0 sym\n",
+        );
+        assert_eq!(tree, expected);
+    }
 }
