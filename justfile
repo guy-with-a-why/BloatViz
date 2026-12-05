@@ -4,7 +4,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 bloaty_rev := "ccb49b0be3d5bc0dd156bcf16f1515726c395ec5"
 bloaty_dir := justfile_directory() / "target" / "bloaty"
 
-# Compile jobs. Empty means one per CPU, or one per GiB of free memory if that's fewer
+# Compile jobs. Empty means one per CPU and, on Linux, no more than one per GiB of free memory
 bloaty_jobs := env("BLOATY_JOBS", "")
 
 # The compile's memory cap, in systemd's MemoryMax syntax
