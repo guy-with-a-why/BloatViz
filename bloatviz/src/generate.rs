@@ -62,10 +62,10 @@ impl<'a> Generator<'a> {
         let mut tree = Arena::new();
         let root = tree.add(PathSegment::Root { other: () }, None);
         for item in items {
-            if !(namespaces.is_empty() || namespaces.iter().any(|ns| item.name.starts_with(ns))) {
+            if !(namespaces.is_empty() || namespaces.iter().any(|ns| selects(ns, item.name))) {
                 continue;
             }
-            if excludes.iter().any(|ns| item.name.starts_with(ns)) {
+            if excludes.iter().any(|ns| selects(ns, item.name)) {
                 continue;
             }
             let mut current = root;
@@ -306,6 +306,10 @@ impl<'a> Generator<'a> {
             )
             .add(frames)
     }
+}
+
+fn selects(filter: &str, name: &str) -> bool {
+    name.starts_with(filter.strip_suffix('*').unwrap_or(filter))
 }
 
 impl SizeBy {
@@ -709,5 +713,14 @@ mod tests {
             "    write 5/0 sym\n",
         );
         assert_eq!(tree, expected);
+    }
+
+    #[test]
+    fn trailing_star_matches_a_prefix() {
+        let items = [("stdio::init", 1, 1), ("std::fmt", 2, 2), ("main", 4, 4)];
+        let kept = render(&generator(&items, &["std*"], &[], &COLONS).unwrap());
+        assert_eq!(kept, "stdio 1/1\n  init 1/1 sym\nstd 2/2\n  fmt 2/2 sym\n");
+        let dropped = render(&generator(&items, &[], &["std*"], &COLONS).unwrap());
+        assert_eq!(dropped, "main 4/4 sym\n");
     }
 }
