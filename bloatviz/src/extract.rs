@@ -6,7 +6,7 @@ use thiserror::Error;
 
 use crate::generate::BloatyItem;
 
-const GET_BLOATY: &str = "build it with `just bloaty` from a BloatViz checkout, then set BLOATY_PATH or pass --bloaty-path";
+const GET_BLOATY: &str = "run `just bloaty` in a BloatViz checkout, then point BLOATY_PATH or --bloaty-path at its target/bloaty/build/bloaty";
 
 /// Uses the Bloaty binary to get information about a target.
 #[derive(Debug, Clone)]
