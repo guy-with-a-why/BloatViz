@@ -1,5 +1,5 @@
 [workspace]
-members = ["bloatviz", "bloaty-sys", "bloaty"]
+members = ["bloatviz", "bloaty"]
 resolver = "2"
 
 [profile.release]

@@ -2,6 +2,8 @@
 
 To show off some of the command line options of BloatViz let's try and create a visualisation of the actual release binary itself!
 
+These commands run the Docker build's output in `out/`, so set `BLOATY_PATH=out/bloaty` first.
+
 To begin lets just run the tool on the binary, with a command like:
 
 ```bash

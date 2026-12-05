@@ -1,12 +1,14 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use bloatviz_bloaty::{Analysis, InfoSource, data::Data};
+use bloatviz_bloaty::{Analysis, InfoSource, data::Data, executor::CommandError};
 use tap::Pipe;
 use thiserror::Error;
 
 use crate::generate::BloatyItem;
 
-/// Uses the Bloaty binary (or library) to get information about a target.
+const GET_BLOATY: &str = "run `just bloaty` in a BloatViz checkout, then point BLOATY_PATH or --bloaty-path at its target/bloaty/build/bloaty";
+
+/// Uses the Bloaty binary to get information about a target.
 #[derive(Debug, Clone)]
 pub struct Extractor<'a> {
     bloaty_path: Option<&'a Path>,
@@ -36,15 +38,10 @@ impl<'a> Extractor<'a> {
 
     /// Get Bloaty's output.
     ///
-    /// If an explicit path to the Bloaty executable has been specified (with the `--bloaty-path`
-    /// argument), then that will be used.
-    ///
-    /// Otherwise, the behaviour of this function depends on whether the `static` feature is enabled:
-    /// * If it is, then the statically-linked library will be used.
-    /// * If it is not, then the command `bloaty` will be used. You must ensure that a local copy of
-    ///   the Bloaty binary is in your `PATH`, otherwise an error will be returned.
+    /// Runs the executable given with `--bloaty-path` (or `BLOATY_PATH`), or else `bloaty` from
+    /// `PATH`.
     pub fn extract(&self) -> Result<Analysis, ExtractError> {
-        use bloatviz_bloaty::{executor::*, run};
+        use bloatviz_bloaty::{executor::Command, run};
 
         let mut args = bloatviz_bloaty::Args::new(self.binary.to_owned());
         let args = &*args
@@ -60,13 +57,10 @@ impl<'a> Extractor<'a> {
             .tsv();
 
         match self.bloaty_path {
-            #[cfg(feature = "static")]
-            None => run(args, Static).map_err(ExtractError::Static),
-            #[cfg(not(feature = "static"))]
-            None => run(args, Command::new("bloaty".into())).map_err(ExtractError::Command),
+            None => run(args, Command::new("bloaty".into())).map_err(not_found_or_command),
             Some(p) => {
                 if !p.is_file() {
-                    return Err(ExtractError::BloatyNotFile);
+                    return Err(ExtractError::BloatyNotFile(p.to_owned()));
                 }
                 run(args, Command::new(p.to_owned())).map_err(ExtractError::Command)
             }
@@ -93,14 +87,14 @@ impl<'a> Extractor<'a> {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ExtractError {
-    #[cfg(feature = "static")]
     #[error(transparent)]
-    Static(bloatviz_bloaty::executor::StaticError),
-    #[error(transparent)]
-    Command(bloatviz_bloaty::executor::CommandError),
-    /// Specified path to Bloaty executable did not point to a file.
-    #[error("specified bloaty was not a file")]
-    BloatyNotFile,
+    Command(CommandError),
+    /// No `bloaty` on `PATH`, and no path given for one.
+    #[error("couldn't find `bloaty` on PATH\nhelp: {}", GET_BLOATY)]
+    BloatyNotFound,
+    /// The path given for the Bloaty executable isn't a file.
+    #[error("bloaty path '{}' isn't a file\nhelp: {}", .0.display(), GET_BLOATY)]
+    BloatyNotFile(PathBuf),
     /// A line was missing a VM size.
     ///
     /// As we do not exclude it (and it defaults to included), this indicates
@@ -119,4 +113,44 @@ pub enum ExtractError {
     /// this indicates an issue with Bloaty.
     #[error("line was missing source")]
     MissingSource,
+}
+
+fn not_found_or_command(e: CommandError) -> ExtractError {
+    match e {
+        CommandError::Io(io) if io.kind() == std::io::ErrorKind::NotFound => {
+            ExtractError::BloatyNotFound
+        }
+        other => ExtractError::Command(other),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_bloaty_says_how_to_get_it() {
+        let err = not_found_or_command(CommandError::Io(std::io::ErrorKind::NotFound.into()));
+        assert!(matches!(err, ExtractError::BloatyNotFound));
+        assert!(err.to_string().contains("just bloaty"));
+    }
+
+    #[test]
+    fn other_io_errors_pass_through() {
+        let err = not_found_or_command(CommandError::Io(
+            std::io::ErrorKind::PermissionDenied.into(),
+        ));
+        assert!(matches!(err, ExtractError::Command(_)));
+    }
+
+    #[test]
+    fn bloaty_path_that_isnt_a_file_says_how_to_get_it() {
+        let binary = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
+        let missing = Path::new("/nonexistent/bloaty");
+        let err = Extractor::new(Some(missing), binary, InfoSource::Sections)
+            .extract()
+            .unwrap_err();
+        assert!(matches!(err, ExtractError::BloatyNotFile(_)));
+        assert!(err.to_string().contains("just bloaty"));
+    }
 }

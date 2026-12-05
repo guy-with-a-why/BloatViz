@@ -1,7 +1,5 @@
 //! Rust API to invoke bloaty and capture the ouptut
 
-#![cfg_attr(docsrs, feature(doc_auto_cfg))]
-
 mod analyzer;
 pub mod data;
 pub mod early_exit;

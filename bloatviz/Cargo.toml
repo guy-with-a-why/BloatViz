@@ -8,7 +8,7 @@ repository = "https://github.com/CoreTechSecurity/BloatViz"
 homepage = "https://www.coretechsec.com/"
 keywords = [ "bloatviz", "bloaty", "binary", "size", "visualizer" ]
 categories = [ "command-line-utilities", "visualization", "development-tools", "development-tools::profiling" ]
-readme = "doc/readme.md"
+readme = "../README.md"
 
 [[bin]]
 name = "bloatviz"
@@ -29,7 +29,6 @@ itertools = "=0.14.0"
 either = "=1.15.0"
 
 [features]
-default = ["static", "color"]
-static = ["bloatviz_bloaty/static"]
+default = ["color"]
 color = ["bpaf/bright-color"]
 dull-color = ["bpaf/dull-color"]
