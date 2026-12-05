@@ -92,7 +92,7 @@ impl TreemapLayout {
     /// Lays out `items`, sorted by descending size, as a squarified treemap.
     fn layout_items_at<T>(items: &mut [MapItem<T>], bounds: Rectangle) {
         if items.len() <= 2 {
-            Self::layout_row(items, bounds);
+            Self::layout_row(items, bounds, bounds.w > bounds.h);
             return;
         }
 
@@ -104,13 +104,21 @@ impl TreemapLayout {
             (bounds.w, bounds.h)
         };
         let largest = items[0].size / total;
-        let aspect = |share: f64| norm_aspect(long, short, largest, share);
+        // The worse aspect ratio of a row's largest and smallest boxes.
+        let worst = |smallest: &MapItem<T>, share: f64| {
+            norm_aspect(long, short, largest, share).max(norm_aspect(
+                long,
+                short,
+                smallest.size / total,
+                share,
+            ))
+        };
 
         let mut len = 1;
         let mut share = largest;
         while len < items.len() {
             let next = share + items[len].size / total;
-            if aspect(next) > aspect(share) {
+            if worst(&items[len], next) > worst(&items[len - 1], share) {
                 break;
             }
             len += 1;
@@ -128,12 +136,12 @@ impl TreemapLayout {
             rest.w -= row.w;
         }
         let (before, after) = items.split_at_mut(len);
-        Self::layout_row(before, row);
+        // The row runs along the shorter side of `bounds`.
+        Self::layout_row(before, row, is_tall);
         Self::layout_items_at(after, rest);
     }
 
-    fn layout_row<T>(items: &mut [MapItem<T>], bounds: Rectangle) {
-        let is_horizontal = bounds.w > bounds.h;
+    fn layout_row<T>(items: &mut [MapItem<T>], bounds: Rectangle, is_horizontal: bool) {
         let total = Self::total_item_size(items);
         let mut a = 0.0;
 
@@ -279,6 +287,33 @@ mod tests {
                 (3., 7. / 3., 1.2, 5. / 3.),
                 (4.2, 7. / 3., 1.2, 5. / 3.),
                 (5.4, 7. / 3., 0.6, 5. / 3.),
+            ],
+        );
+    }
+
+    #[test]
+    fn a_row_is_judged_by_its_smallest_box_too() {
+        assert_boxes(
+            &[12., 5., 3.],
+            Rectangle::from_points(0., 0., 100., 100.),
+            &[
+                (0., 0., 60., 100.),
+                (60., 0., 40., 62.5),
+                (60., 62.5, 40., 37.5),
+            ],
+        );
+    }
+
+    #[test]
+    fn a_row_runs_along_the_shorter_side() {
+        assert_boxes(
+            &[1., 1., 1., 1.],
+            Rectangle::from_points(0., 0., 100., 200.),
+            &[
+                (0., 0., 50., 100.),
+                (50., 0., 50., 100.),
+                (0., 100., 100., 50.),
+                (0., 150., 100., 50.),
             ],
         );
     }
