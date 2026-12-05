@@ -32,3 +32,6 @@ either.workspace = true
 default = ["color"]
 color = ["bpaf/bright-color"]
 dull-color = ["bpaf/dull-color"]
+
+[lints]
+workspace = true
