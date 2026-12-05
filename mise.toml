@@ -1,6 +1,3 @@
 [tools]
 cmake = "4.2.3"
 just = "1.59.0"
-
-[env]
-BLOATY_PATH = "{{config_root}}/target/bloaty/build/bloaty"
