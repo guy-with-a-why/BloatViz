@@ -382,4 +382,22 @@ mod tests {
         let got = values(UNEVEN, ColorBy::Characters, ColorMap::Uniform);
         assert_close(&got, &[0., 1. / 3., 2. / 3., 1.]);
     }
+
+    #[test]
+    fn rescale_leaves_equal_values_alone() {
+        let got = values(&[], ColorBy::Depth, ColorMap::Rescale);
+        assert_close(&got, &[1.]);
+    }
+
+    #[test]
+    fn uniform_puts_a_lone_node_at_zero() {
+        let got = values(&[], ColorBy::Depth, ColorMap::Uniform);
+        assert_close(&got, &[0.]);
+    }
+
+    #[test]
+    fn rescale_keeps_ties_tied() {
+        let got = values(&["a", "b"], ColorBy::Depth, ColorMap::Rescale);
+        assert_close(&got, &[0., 1., 1.]);
+    }
 }
