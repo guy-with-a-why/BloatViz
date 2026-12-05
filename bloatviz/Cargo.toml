@@ -3,6 +3,7 @@ name = "bloatviz"
 description = "Size visualizer for binaries. See what takes up the most space in your binaries with visualizations on top of bloaty."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
