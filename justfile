@@ -24,10 +24,12 @@ bloaty:
         echo "bloaty $rev is already built"
         exit 0
     fi
-    rm -rf "$dir"
-    git init -q "$dir/src"
-    git -C "$dir/src" fetch -q --depth 1 https://github.com/google/bloaty.git "$rev"
-    git -C "$dir/src" checkout -q FETCH_HEAD
+    if [ "$(git -C "$dir/src" rev-parse -q --verify HEAD 2>/dev/null)" != "$rev" ]; then
+        rm -rf "$dir"
+        git init -q "$dir/src"
+        git -C "$dir/src" fetch -q --depth 1 https://github.com/google/bloaty.git "$rev"
+        git -C "$dir/src" checkout -q FETCH_HEAD
+    fi
     git -C "$dir/src" submodule update -q --init --depth 1 \
         third_party/abseil-cpp third_party/capstone third_party/demumble \
         third_party/protobuf third_party/re2 third_party/zlib third_party/zstd
