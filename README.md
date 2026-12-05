@@ -39,6 +39,10 @@ This writes `myapp.svg` to the current directory. The options most binaries need
 
 BloatViz is tested mainly on `x86_64-unknown-linux-gnu`. On macOS, generate debug info with `dsymutil` and pass the `.dSYM` with `--debug-file`.
 
+## Contributing
+
+Read [AGENTS.md](https://github.com/guy-with-a-why/BloatViz/blob/main/AGENTS.md) before your first change. It covers the commands, the conventions and how to use AI here.
+
 ## Licence
 
 Apache 2.0. See [LICENSE](https://github.com/guy-with-a-why/BloatViz/blob/main/LICENSE) and [NOTICE](https://github.com/guy-with-a-why/BloatViz/blob/main/NOTICE).
