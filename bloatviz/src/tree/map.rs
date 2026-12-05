@@ -181,11 +181,7 @@ impl TreemapLayout {
 }
 
 fn sort_descending<T>(items: &mut [MapItem<T>]) {
-    items.sort_by(|a, b| {
-        b.size
-            .partial_cmp(&a.size)
-            .expect("sizes should be comparable (i.e. non-NaN, non-inf)")
-    });
+    items.sort_by(|a, b| b.size.total_cmp(&a.size));
 }
 
 fn norm_aspect(big: f64, small: f64, a: f64, b: f64) -> f64 {
