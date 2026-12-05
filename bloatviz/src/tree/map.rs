@@ -266,6 +266,12 @@ mod tests {
     }
 
     #[test]
+    fn two_equal_items_split_what_the_largest_leaves() {
+        let bounds = Rectangle::from_points(0., 0., 100., 100.);
+        assert_areas_match(&[2., 1., 1.], bounds).unwrap();
+    }
+
+    #[test]
     fn the_example_from_the_squarified_paper() {
         let (a, b) = (12. / 7., 9. / 7.);
         assert_boxes(
