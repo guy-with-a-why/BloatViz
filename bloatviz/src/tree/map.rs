@@ -197,3 +197,62 @@ fn norm_aspect(big: f64, small: f64, a: f64, b: f64) -> f64 {
 fn aspect(big: f64, small: f64, a: f64, b: f64) -> f64 {
     (big * b) / (small * a / b)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Lays out `sizes` and returns each item's box in input order.
+    fn layout(sizes: &[f64], bounds: Rectangle) -> Vec<Rectangle> {
+        let mut items = sizes
+            .iter()
+            .enumerate()
+            .map(|(i, &size)| MapItem::new(size, i))
+            .collect::<Vec<_>>();
+        TreemapLayout::layout_items(&mut items, bounds);
+        items.sort_by_key(|item| *item.other());
+        items.iter().map(MapItem::bounds).collect()
+    }
+
+    #[test]
+    fn one_item_fills_the_bounds() {
+        let bounds = Rectangle::from_points(10., 20., 100., 50.);
+        assert_eq!(layout(&[7.], bounds), [bounds]);
+    }
+
+    #[test]
+    fn two_items_split_the_longer_side_by_size() {
+        let bounds = Rectangle::from_points(0., 0., 100., 50.);
+        assert_eq!(
+            layout(&[1., 3.], bounds),
+            [
+                Rectangle::from_points(75., 0., 25., 50.),
+                Rectangle::from_points(0., 0., 75., 50.),
+            ]
+        );
+    }
+
+    #[test]
+    fn tall_bounds_stack_items() {
+        let bounds = Rectangle::from_points(0., 0., 50., 100.);
+        assert_eq!(
+            layout(&[1., 1.], bounds),
+            [
+                Rectangle::from_points(0., 0., 50., 50.),
+                Rectangle::from_points(0., 50., 50., 50.),
+            ]
+        );
+    }
+
+    #[test]
+    fn shrink_keeps_the_box_centred() {
+        let shrunk = Rectangle::from_points(0., 0., 100., 50.).shrink_by(16., 16.);
+        assert_eq!(shrunk, Rectangle::from_points(8., 8., 84., 34.));
+    }
+
+    #[test]
+    fn shrink_stops_at_the_margin() {
+        let small = Rectangle::from_points(0., 0., 10., 20.).shrink_by(16., 16.);
+        assert_eq!(small, Rectangle::from_points(0., 2., 10., 16.));
+    }
+}
