@@ -15,7 +15,7 @@ git clone https://github.com/guy-with-a-why/BloatViz.git
 cd BloatViz
 mise install
 just bloaty
-cargo install --path bloatviz
+cargo install --locked --path bloatviz
 ```
 
 [mise](https://mise.jdx.dev/) installs the CMake and [just](https://just.systems/) versions pinned in `mise.toml`. The steps assume mise is [activated](https://mise.jdx.dev/getting-started.html#activate-mise) in your shell, which puts `just` on your `PATH` and points `BLOATY_PATH` at the built bloaty inside the repository. `just bloaty` builds a pinned bloaty commit into `target/bloaty/build/bloaty`, which needs git and a C++ compiler. It runs one compile job per CPU and, on Linux, no more than one per GiB of free memory. Under a systemd user session it also caps the compile at 60% of RAM. `BLOATY_JOBS` and `BLOATY_MEMORY` override these. Outside the repository, set `BLOATY_PATH`, pass `--bloaty-path` or put `bloaty` on your `PATH`.
