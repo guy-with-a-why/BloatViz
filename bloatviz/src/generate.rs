@@ -655,6 +655,14 @@ mod tests {
     }
 
     #[test]
+    fn symbol_listed_first_can_hold_children() {
+        let split = strings(&["::"]);
+        let items = [("foo", 1, 1), ("foo::bar", 2, 2)];
+        let tree = render(&generator(&items, &[], &[], &split).unwrap());
+        assert_eq!(tree, "foo 3/3 sym\n  bar 2/2 sym\n");
+    }
+
+    #[test]
     fn duplicate_symbol_is_an_error() {
         let split = strings(&["::"]);
         let items = [("std::fmt", 1, 1), ("std::fmt", 2, 2)];
