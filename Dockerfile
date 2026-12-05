@@ -6,8 +6,6 @@
 # this line with new versions after testing them
 FROM lukemathwalker/cargo-chef:0.1.73-rust-1.91-bookworm AS chef
 
-RUN apt-get update && apt-get install -y libclang-dev cmake libcapstone-dev zlib1g-dev pkg-config
-
 WORKDIR /app/bloatviz
 
 ##########################################
@@ -18,12 +16,23 @@ FROM chef AS planner
 
 # Only copy across the files cargo-chef needs at this stage
 COPY Cargo.toml Cargo.lock ./
-COPY bloaty-sys/Cargo.toml bloaty-sys/
 COPY bloaty/Cargo.toml bloaty/
 COPY bloatviz/Cargo.toml bloatviz/
 COPY rust-toolchain.toml ./
 
 RUN cargo chef prepare --recipe-path recipe.json
+
+################
+# Build bloaty #
+################
+
+FROM chef AS bloaty
+
+RUN apt-get update && apt-get install -y cmake
+RUN cargo install just --locked --version 1.59.0
+
+COPY justfile ./
+RUN just bloaty && strip target/bloaty/build/bloaty
 
 ######################
 # Build dependencies #
@@ -39,11 +48,6 @@ RUN cargo chef cook --release --recipe-path recipe.json
 #####################
 # Build application #
 #####################
-
-# Default to clang for the build
-# See "Known issues" in the repository README for why clang is preferred over g++
-ARG CPP_COMPILER_PACKAGE="clang"
-RUN apt install -y ${CPP_COMPILER_PACKAGE}
 
 COPY . .
 RUN cargo build --release --package bloatviz -vv
@@ -62,3 +66,4 @@ RUN mkdir /out && \
 
 FROM scratch AS export
 COPY --from=builder /out/bloatviz /out/bloatviz.debuginfo /
+COPY --from=bloaty /app/bloatviz/target/bloaty/build/bloaty /

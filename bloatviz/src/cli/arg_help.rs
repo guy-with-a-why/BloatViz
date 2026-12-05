@@ -164,25 +164,14 @@ pub(super) fn footer() -> StaticDoc {
 //region BloatyArgs
 
 pub(super) fn bloaty_path_help() -> StaticDoc {
-    #[cfg(feature = "static")]
-    {
-        &[(
-            "Specify a path to the bloaty executable\n\nIf not specified, the internal \
-                statically-linked copy of Bloaty will be used.",
+    &[
+        (
+            "Specify a path to the bloaty executable\n\nIf not specified, the command ",
             Style::Text,
-        )]
-    }
-    #[cfg(not(feature = "static"))]
-    {
-        &[
-            (
-                "Specify a path to the bloaty executable\n\nIf not specified, the command ",
-                Style::Text,
-            ),
-            ("bloaty", Style::Literal),
-            (" will be tried.", Style::Text),
-        ]
-    }
+        ),
+        ("bloaty", Style::Literal),
+        (" will be tried.", Style::Text),
+    ]
 }
 
 pub(super) fn source_help() -> Doc {

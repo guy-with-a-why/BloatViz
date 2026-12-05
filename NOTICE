@@ -1,7 +1,7 @@
 BloatViz
 Copyright 2026 CoreTech Security Services Ltd
 
-The Bloaty project included at bloaty-sys/bloaty was developed by Google Inc.
+The Bloaty binary that the Docker build fetches, builds and ships was developed by Google Inc.
 (https://github.com/google/bloaty)
 Copyright 2016 Google Inc.
 

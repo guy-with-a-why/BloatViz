@@ -36,15 +36,10 @@ impl<'a> Extractor<'a> {
 
     /// Get Bloaty's output.
     ///
-    /// If an explicit path to the Bloaty executable has been specified (with the `--bloaty-path`
-    /// argument), then that will be used.
-    ///
-    /// Otherwise, the behaviour of this function depends on whether the `static` feature is enabled:
-    /// * If it is, then the statically-linked library will be used.
-    /// * If it is not, then the command `bloaty` will be used. You must ensure that a local copy of
-    ///   the Bloaty binary is in your `PATH`, otherwise an error will be returned.
+    /// Runs the executable given with `--bloaty-path` (or `BLOATY_PATH`), or else `bloaty` from
+    /// `PATH`.
     pub fn extract(&self) -> Result<Analysis, ExtractError> {
-        use bloatviz_bloaty::{executor::*, run};
+        use bloatviz_bloaty::{executor::Command, run};
 
         let mut args = bloatviz_bloaty::Args::new(self.binary.to_owned());
         let args = &*args
@@ -60,9 +55,6 @@ impl<'a> Extractor<'a> {
             .tsv();
 
         match self.bloaty_path {
-            #[cfg(feature = "static")]
-            None => run(args, Static).map_err(ExtractError::Static),
-            #[cfg(not(feature = "static"))]
             None => run(args, Command::new("bloaty".into())).map_err(ExtractError::Command),
             Some(p) => {
                 if !p.is_file() {
@@ -93,9 +85,6 @@ impl<'a> Extractor<'a> {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ExtractError {
-    #[cfg(feature = "static")]
-    #[error(transparent)]
-    Static(bloatviz_bloaty::executor::StaticError),
     #[error(transparent)]
     Command(bloatviz_bloaty::executor::CommandError),
     /// Specified path to Bloaty executable did not point to a file.

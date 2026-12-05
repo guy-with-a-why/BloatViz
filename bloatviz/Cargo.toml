@@ -29,7 +29,6 @@ itertools = "=0.14.0"
 either = "=1.15.0"
 
 [features]
-default = ["static", "color"]
-static = ["bloatviz_bloaty/static"]
+default = ["color"]
 color = ["bpaf/bright-color"]
 dull-color = ["bpaf/dull-color"]
