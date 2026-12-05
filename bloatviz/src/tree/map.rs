@@ -235,13 +235,13 @@ mod tests {
     }
 
     #[test]
-    fn tall_bounds_stack_items() {
+    fn tall_bounds_stack_items_by_size() {
         let bounds = Rectangle::from_points(0., 0., 50., 100.);
         assert_eq!(
-            layout(&[1., 1.], bounds),
+            layout(&[1., 3.], bounds),
             [
-                Rectangle::from_points(0., 0., 50., 50.),
-                Rectangle::from_points(0., 50., 50., 50.),
+                Rectangle::from_points(0., 75., 50., 25.),
+                Rectangle::from_points(0., 0., 50., 75.),
             ]
         );
     }
