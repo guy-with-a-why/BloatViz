@@ -267,7 +267,7 @@ mod tests {
     proptest! {
         #[test]
         fn layout_fills_its_bounds(
-            sizes in prop::collection::vec(1u32..1_000_000, 1..64),
+            sizes in prop::collection::vec(1u32..u32::MAX, 1..64),
             x in -1000.0..1000.0f64,
             y in -1000.0..1000.0f64,
             w in 1.0..2000.0f64,
@@ -280,7 +280,7 @@ mod tests {
             let area = 1e-9 * w * h;
 
             for b in &boxes {
-                prop_assert!(b.w >= 0. && b.h >= 0., "negative box {b:?}");
+                prop_assert!(b.w > 0. && b.h > 0., "empty box {b:?}");
                 prop_assert!(b.x >= x - edge && b.y >= y - edge, "box {b:?} outside {bounds:?}");
                 prop_assert!(
                     b.x + b.w <= x + w + edge && b.y + b.h <= y + h + edge,
