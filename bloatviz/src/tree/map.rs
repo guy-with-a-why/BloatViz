@@ -174,15 +174,8 @@ fn sort_descending<T>(items: &mut [MapItem<T>]) {
 }
 
 fn norm_aspect(big: f64, small: f64, a: f64, b: f64) -> f64 {
-    let x = aspect(big, small, a, b);
-    if x < 1.0 {
-        return 1.0 / x;
-    }
-    x
-}
-
-fn aspect(big: f64, small: f64, a: f64, b: f64) -> f64 {
-    (big * b) / (small * a / b)
+    let x = (big * b) / (small * a / b);
+    x.max(x.recip())
 }
 
 #[cfg(test)]
