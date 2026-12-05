@@ -6,7 +6,7 @@
     theme=red-yellow-blue
     color-by=characters
     map-colors=sqrt
-    -N google -N bloaty -N std -N core -N re2 -N absl -N bloatviz -N "_" -N "[section"
+    -N google -N bloaty -N std -N core -N re2 -N absl -N bloatviz -N "_*" -N "[section*"
     split-on=::
     split-on=_
     debug-file=out/bloatviz.debuginfo
