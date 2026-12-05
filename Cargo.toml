@@ -2,6 +2,20 @@
 members = ["bloatviz", "bloaty"]
 resolver = "2"
 
+[workspace.dependencies]
+bloatviz_bloaty = { path = "bloaty", version = "1.0.0" }
+bpaf = { version = "0.9.20", features = ["derive", "autocomplete"] }
+colorous = "1.0.16"
+either = "1.15.0"
+heck = "0.5.0"
+itertools = "0.14.0"
+rand = "0.9.3"
+strum = { version = "0.27.2", features = ["derive"] }
+suggest = "0.5.1"
+svg = "0.18.0"
+tap = "1.0.1"
+thiserror = "2.0.17"
+
 [profile.release]
 opt-level = "z"
 debug = true

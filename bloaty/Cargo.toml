@@ -13,6 +13,6 @@ categories = [ "api-bindings" ]
 path = "src/lib.rs"
 
 [dependencies]
-tap = "1.0.1"
-either = "1.15.0"
-thiserror = "2.0.17"
+tap.workspace = true
+either.workspace = true
+thiserror.workspace = true
