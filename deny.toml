@@ -1,0 +1,13 @@
+[graph]
+all-features = true
+
+[licenses]
+allow = ["Apache-2.0", "ISC", "MIT", "Unicode-DFS-2016"]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
