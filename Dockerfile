@@ -44,6 +44,8 @@ RUN case "$TARGETARCH" in \
 COPY mise.toml justfile ./
 ENV MISE_TRUSTED_CONFIG_PATHS=/app/bloatviz/mise.toml
 RUN mise install
+# Docker has no systemd scope to cap the compile, so --build-arg BLOATY_JOBS=N lowers its jobs
+ARG BLOATY_JOBS
 RUN mise exec -- just bloaty && strip target/bloaty/build/bloaty
 
 ######################
