@@ -91,8 +91,7 @@ impl TreemapLayout {
 
     /// Lays out `items`, sorted by descending size, as a squarified treemap.
     fn layout_items_at<T>(items: &mut [MapItem<T>], bounds: Rectangle) {
-        if items.len() <= 2 {
-            Self::layout_row(items, bounds, bounds.w > bounds.h);
+        if items.is_empty() {
             return;
         }
 
