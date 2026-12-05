@@ -1,11 +1,11 @@
 [package]
 name = "bloatviz"
 description = "Size visualizer for binaries. See what takes up the most space in your binaries with visualizations on top of bloaty."
-version = "1.0.0"
-edition = "2024"
-license = "Apache-2.0"
-repository = "https://github.com/CoreTechSecurity/BloatViz"
-homepage = "https://www.coretechsec.com/"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 keywords = [ "bloatviz", "bloaty", "binary", "size", "visualizer" ]
 categories = [ "command-line-utilities", "visualization", "development-tools", "development-tools::profiling" ]
 readme = "../README.md"

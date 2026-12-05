@@ -2,6 +2,13 @@
 members = ["bloatviz", "bloaty"]
 resolver = "2"
 
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/CoreTechSecurity/BloatViz"
+homepage = "https://www.coretechsec.com/"
+
 [workspace.dependencies]
 bloatviz_bloaty = { path = "bloaty", version = "1.0.0" }
 bpaf = { version = "0.9.20", features = ["derive", "autocomplete"] }

@@ -1,11 +1,11 @@
 [package]
 name = "bloatviz_bloaty"
 description = "Rust API to invoke Bloaty and parse the output."
-version = "1.0.0"
-edition = "2024"
-license = "Apache-2.0"
-repository = "https://github.com/CoreTechSecurity/BloatViz"
-homepage = "https://www.coretechsec.com/"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 keywords = [ "bloatviz", "bloaty", "bindings" ]
 categories = [ "api-bindings" ]
 
