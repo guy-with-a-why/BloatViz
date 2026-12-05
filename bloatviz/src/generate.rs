@@ -44,6 +44,10 @@ pub struct Generator<'a> {
 
 impl<'a> Generator<'a> {
     /// Build a tree from the symbols Bloaty has returned, and create a `Generator` that contains that tree.
+    ///
+    /// Only symbols selected by one of `namespaces`, if there are any, and by none of `excludes` are kept.
+    /// A filter selects the names whose leading segments, split on `split_on`, equal its own.
+    /// One ending in `*` selects the names that start with the text before it.
     pub fn new(
         items: Vec<BloatyItem<'a>>,
         namespaces: Vec<String>,
@@ -52,25 +56,20 @@ impl<'a> Generator<'a> {
         color: Colorizer,
         size_by: SizeBy,
     ) -> Result<Self, TreeError> {
-        fn splitter<'s, 'o: 's>(on: &'o [String], split: &'s str) -> impl Iterator<Item = &'s str> {
-            let mut parts = Box::new(std::iter::once(split)) as Box<dyn Iterator<Item = &str>>;
-            for splitter in on {
-                parts = Box::new(parts.flat_map(move |p| p.split(splitter)));
-            }
-            parts
-        }
         let mut tree = Arena::new();
         let root = tree.add(PathSegment::Root { other: () }, None);
         for item in items {
-            if !(namespaces.is_empty() || namespaces.iter().any(|ns| selects(ns, item.name))) {
+            if !(namespaces.is_empty()
+                || namespaces.iter().any(|ns| selects(ns, item.name, split_on)))
+            {
                 continue;
             }
-            if excludes.iter().any(|ns| selects(ns, item.name)) {
+            if excludes.iter().any(|ns| selects(ns, item.name, split_on)) {
                 continue;
             }
             let mut current = root;
             let mut last = None;
-            for part in splitter(split_on, item.name) {
+            for part in segments(item.name, split_on) {
                 let existing = tree.children(current).find(|c| c.data().matches(part));
                 if let Some(existing) = existing {
                     current = existing.id();
@@ -308,8 +307,20 @@ impl<'a> Generator<'a> {
     }
 }
 
-fn selects(filter: &str, name: &str) -> bool {
-    name.starts_with(filter.strip_suffix('*').unwrap_or(filter))
+fn segments<'s, 'o: 's>(name: &'s str, split_on: &'o [String]) -> impl Iterator<Item = &'s str> {
+    let mut parts = Box::new(std::iter::once(name)) as Box<dyn Iterator<Item = &str>>;
+    for separator in split_on {
+        parts = Box::new(parts.flat_map(move |p| p.split(separator)));
+    }
+    parts
+}
+
+fn selects(filter: &str, name: &str, split_on: &[String]) -> bool {
+    if let Some(prefix) = filter.strip_suffix('*') {
+        return name.starts_with(prefix);
+    }
+    let mut name = segments(name, split_on);
+    segments(filter, split_on).all(|segment| name.next() == Some(segment))
 }
 
 impl SizeBy {
@@ -722,5 +733,34 @@ mod tests {
         assert_eq!(kept, "stdio 1/1\n  init 1/1 sym\nstd 2/2\n  fmt 2/2 sym\n");
         let dropped = render(&generator(&items, &[], &["std*"], &COLONS).unwrap());
         assert_eq!(dropped, "main 4/4 sym\n");
+    }
+
+    #[test]
+    fn namespace_matches_whole_segments() {
+        let items = [("std::fmt", 2, 2), ("stdio_init", 1, 1), ("std", 4, 4)];
+        let tree = render(&generator(&items, &["std"], &[], &COLONS).unwrap());
+        assert_eq!(tree, "std 6/6 sym\n  fmt 2/2 sym\n");
+    }
+
+    #[test]
+    fn exclude_matches_whole_segments() {
+        let items = [("std::io", 2, 2), ("std::iovec", 1, 1)];
+        let tree = render(&generator(&items, &[], &["std::io"], &COLONS).unwrap());
+        assert_eq!(tree, "std 1/1\n  iovec 1/1 sym\n");
+    }
+
+    #[test]
+    fn filter_segments_end_at_every_separator() {
+        let split = strings(&["::", "_"]);
+        let items = [("std::io_read", 1, 1), ("std::iovec", 2, 2)];
+        let tree = render(&generator(&items, &["std_io"], &[], &split).unwrap());
+        assert_eq!(tree, "std 1/1\n  io 1/1\n    read 1/1 sym\n");
+    }
+
+    #[test]
+    fn without_a_separator_a_filter_matches_the_whole_name() {
+        let items = [("std", 1, 1), ("std::fmt", 2, 2)];
+        let tree = render(&generator(&items, &["std"], &[], &[]).unwrap());
+        assert_eq!(tree, "std 1/1 sym\n");
     }
 }
