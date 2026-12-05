@@ -80,4 +80,9 @@ Agents working here:
 - Push, open pull requests and post comments only on the contributor's go-ahead. Never merge.
 - Keep to the task, and ask when a requirement is unclear.
 
-If an agent did most of the work, say so in the pull request description. Git carries no AI attribution: no `Co-Authored-By` trailer for a model and no "Generated with" footer.
+Credit AI wherever it was used:
+
+- A commit ends with a `Co-Authored-By: Claude <model> <noreply@anthropic.com>` trailer for each model that wrote it.
+- A pull request description has one line naming the model and effort, such as `AI was used: Claude Opus 5.5 at high effort.` Name each if more than one worked on it.
+- Model and effort change between sessions. Take them from the session that did the work, never from an earlier commit or pull request.
+- No "Generated with" footer.
