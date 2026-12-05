@@ -8,7 +8,7 @@ Open the [SVG](https://github.com/guy-with-a-why/BloatViz/blob/main/bloatviz/doc
 
 ## Install
 
-BloatViz needs Rust and a `bloaty` newer than v1.1. Packaged bloaty is v1.1 from 2020, which lacks `--tsv`, so build it from source.
+BloatViz needs Rust and a recent `bloaty`. Packaged bloaty is v1.1 from 2020, which can't demangle Rust v0 names, so build it from source.
 
 ```sh
 git clone https://github.com/guy-with-a-why/BloatViz.git
