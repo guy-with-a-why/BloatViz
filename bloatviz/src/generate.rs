@@ -334,7 +334,9 @@ impl<'a> Node<SizedPathSegment<'a, ColorData>> {
 /// It is important to note that these sizes can differ. For example, debug symbols may be included in a file but will not be loaded in memory, while there may be regions of memory that do not take space in the file but will be mapped to zero-initialized memory when loaded.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct SizeInfo {
+    /// Bytes the symbol takes up in memory once loaded.
     pub vmsize: usize,
+    /// Bytes the symbol takes up in the file on disk.
     pub filesize: usize,
 }
 

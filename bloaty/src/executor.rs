@@ -12,6 +12,7 @@ use thiserror::Error;
 
 /// Each implementor represents a way of invoking `bloaty` with some given arguments.
 pub trait Executor {
+    /// What goes wrong when running Bloaty or parsing its output.
     type Error: Debug + From<crate::data::DataError>;
 
     /// Execute Bloaty with the supplied arguments.
@@ -25,7 +26,9 @@ pub trait Executor {
 /// Raw output captured from Bloaty.
 #[derive(Debug, Clone)]
 pub struct ExecutedOutput {
+    /// Everything Bloaty wrote to stdout.
     pub stdout: String,
+    /// Everything Bloaty wrote to stderr.
     pub stderr: String,
 }
 
@@ -88,8 +91,11 @@ pub enum CommandError {
     ///
     /// Stdout and stderr may be present if they were valid UTF-8.
     CommandFailed {
+        /// How the command exited.
         status: std::process::ExitStatus,
+        /// The command's stdout, if it was UTF-8.
         stdout: Option<String>,
+        /// The command's stderr, if it was UTF-8.
         stderr: Option<String>,
     },
     /// Bloaty produced output that was not UTF-8.

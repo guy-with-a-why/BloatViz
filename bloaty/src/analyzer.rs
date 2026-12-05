@@ -209,9 +209,19 @@ pub enum Analysis {
     /// Raw data, unparsed.
     Raw(String),
     /// Both raw and parsed data.
-    Data { raw: String, data: Data },
+    Data {
+        /// The output as Bloaty printed it.
+        raw: String,
+        /// The output parsed into rows.
+        data: Data,
+    },
     /// Something went wrong in an unexpected manner.
-    Error { out: String, err: String },
+    Error {
+        /// What Bloaty wrote to stdout.
+        out: String,
+        /// What Bloaty wrote to stderr.
+        err: String,
+    },
 }
 
 /// Where to source the information from.

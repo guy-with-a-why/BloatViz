@@ -1,39 +1,57 @@
+//! Choices for how the treemap's boxes are coloured and sized.
+
 use std::str::FromStr;
 
 use strum::{EnumIter, IntoEnumIterator, IntoStaticStr, VariantNames};
 use suggest::Suggest;
 use tap::Conv;
 
+/// What sets each box's colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, VariantNames, EnumIter, IntoStaticStr)]
 #[strum(serialize_all = "kebab-case")]
 #[non_exhaustive]
 pub enum ColorBy {
+    /// A distinct random value per box, from a fixed seed.
     Random,
+    /// How many namespaces the box sits inside.
     Depth,
+    /// The number of characters in the box's name.
     Characters,
+    /// The number of ASCII punctuation, ASCII digit and control characters in the box's name.
     SpecialCharacters,
+    /// The VM size of the box and everything inside it.
     Vmsize,
+    /// The file size of the box and everything inside it.
     Filesize,
+    /// The VM plus file size of the box and everything inside it.
     Totalsize,
 }
 
+/// What sets each box's area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, VariantNames, EnumIter, IntoStaticStr)]
 #[strum(serialize_all = "kebab-case")]
 #[non_exhaustive]
 pub enum SizeBy {
+    /// The VM size of the box and everything inside it.
     Vmsize,
+    /// The file size of the box and everything inside it.
     Filesize,
+    /// The VM plus file size of the box and everything inside it.
     Totalsize,
 }
 
+/// The palette boxes take their colours from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ColorTheme {
+    /// Sweeps the hue round the colour wheel at a fixed saturation and lightness.
     Huebow,
+    /// One of colorous's gradients.
     Colorous(ColorousGradient),
 }
 
 impl ColorTheme {
+    /// The theme's name, as `--theme` takes it.
     #[must_use]
     pub fn name(&self) -> &'static str {
         match self {
@@ -42,6 +60,7 @@ impl ColorTheme {
         }
     }
 
+    /// Every theme, huebow first.
     pub fn all_variants() -> Vec<Self> {
         let mut out = vec![Self::Huebow];
         out.extend(
@@ -63,11 +82,13 @@ impl ColorTheme {
 //        eval_rational(self, usize, usize) -> colorous::Color
 //        eval_continuous(self, f64) -> colorous::Color
 macro_rules! make_colorous {
-    ( $s:ident; $($name:ident $con:ident $strname:literal),+ $(,)? ) => {
+    ( $(#[$attr:meta])* $s:ident; $($name:ident $con:ident $strname:literal),+ $(,)? ) => {
+        $(#[$attr])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         #[non_exhaustive]
         pub enum $s {
             $(
+                #[doc = concat!("The `", $strname, "` gradient.")]
                 $name
             ),+
         }
@@ -89,6 +110,7 @@ macro_rules! make_colorous {
                 ]
             }
 
+            /// The colour at `i / n` along the gradient, for `i` below `n`.
             #[must_use] pub fn eval_rational(self, i: usize, n: usize) -> colorous::Color {
                 #[allow(non_snake_case)]
                 match self {
@@ -98,6 +120,7 @@ macro_rules! make_colorous {
                 }
             }
 
+            /// The colour at `f` along the gradient, from 0.0 to 1.0.
             #[must_use] pub fn eval_continuous(self, f: f64) -> colorous::Color {
                 #[allow(non_snake_case)]
                 match self {
@@ -110,7 +133,9 @@ macro_rules! make_colorous {
     };
 }
 
-make_colorous! {ColorousGradient;
+make_colorous! {
+    /// A gradient from colorous.
+    ColorousGradient;
     // Multihue
     Turbo TURBO "turbo",
     Viridis VIRIDIS "viridis",

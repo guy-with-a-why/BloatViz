@@ -3,8 +3,8 @@
 ####################
 
 # Always specify versions for both cargo-chef and Rust explicitly, and only update
-# this line with new versions after testing them
-FROM lukemathwalker/cargo-chef:0.1.73-rust-1.91-bookworm AS chef
+# this line with new versions after testing them. Rust matches rust-toolchain.toml.
+FROM lukemathwalker/cargo-chef:0.1.73-rust-1.91.1-bookworm@sha256:ac22e8377f914b774d0d3a27cb60ab93b9115d39ef3f72e01f2dfbb55433b3eb AS chef
 
 WORKDIR /app/bloatviz
 

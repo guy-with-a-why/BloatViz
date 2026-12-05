@@ -1,3 +1,5 @@
+//! The `bloatviz` command-line tool.
+
 use bloatviz::cli::Args;
 
 fn main() {
