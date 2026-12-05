@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install --profile minimal --component rustfmt
+      - run: rustup toolchain install && rustup component add rustfmt
       - run: cargo fmt --all --check
 
   check:
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install --profile minimal --component clippy
+      - run: rustup toolchain install && rustup component add clippy
       - run: cargo clippy --workspace --all-targets --locked "$FLAGS" -- -D warnings
       - run: cargo test --workspace --locked "$FLAGS"
       - run: cargo doc --workspace --no-deps --locked "$FLAGS"
