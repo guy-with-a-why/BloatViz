@@ -40,14 +40,6 @@ bloaty:
         -DBLOATY_PREFER_SYSTEM_ABSL=OFF -DBLOATY_PREFER_SYSTEM_CAPSTONE=OFF \
         -DBLOATY_PREFER_SYSTEM_PROTOBUF=OFF -DBLOATY_PREFER_SYSTEM_RE2=OFF \
         -DBLOATY_PREFER_SYSTEM_ZLIB=OFF -DBLOATY_PREFER_SYSTEM_ZSTD=OFF
-    {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} _bloaty-compile
-    echo "$rev" > "$dir/rev"
-    "$dir/build/bloaty" --version
-
-# Compile configured bloaty with bounded jobs, inside a memory-capped systemd scope where one is available
-_bloaty-compile:
-    #!/usr/bin/env bash
-    set -euo pipefail
     jobs={{ quote(bloaty_jobs) }}
     if [ -z "$jobs" ]; then
         jobs={{ num_cpus() }}
@@ -63,7 +55,7 @@ _bloaty-compile:
         fi
         jobs=$(( jobs < 1 ? 1 : jobs ))
     fi
-    build=(cmake --build {{ quote(bloaty_dir / "build") }} --target bloaty --parallel "$jobs")
+    build=(cmake --build "$dir/build" --target bloaty --parallel "$jobs")
     if systemd-run --user --scope -q true 2>/dev/null; then
         echo "Compiling bloaty with $jobs jobs, capped at {{ bloaty_memory }} of memory"
         build=(systemd-run --user --scope -q -p MemoryMax={{ quote(bloaty_memory) }} -p MemorySwapMax=0 -- "${build[@]}")
@@ -74,3 +66,5 @@ _bloaty-compile:
         echo "bloaty failed to compile. If the compiler was killed, lower BLOATY_JOBS or raise BLOATY_MEMORY." >&2
         exit 1
     }
+    echo "$rev" > "$dir/rev"
+    "$dir/build/bloaty" --version
