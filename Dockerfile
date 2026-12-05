@@ -28,11 +28,23 @@ RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS bloaty
 
-RUN apt-get update && apt-get install -y cmake
-RUN cargo install just --locked --version 1.59.0
+# Checksums from the release's SHASUMS256.txt
+ARG MISE_VERSION=2026.11.7
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      amd64) arch=x64 sum=8f5426d9971eaf713b37509749174ca69cf2f08b8b25e389168dcfcab9cd1a4d ;; \
+      arm64) arch=arm64 sum=e4392a51b1b99107b3dd0c8c1b1efa737b614e15950af34921067ce829929af8 ;; \
+      *) echo "No mise build for $TARGETARCH" >&2; exit 1 ;; \
+    esac && \
+    curl -fsSL -o /usr/local/bin/mise \
+      "https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-${arch}" && \
+    echo "${sum}  /usr/local/bin/mise" | sha256sum -c - && \
+    chmod +x /usr/local/bin/mise
 
-COPY justfile ./
-RUN just bloaty && strip target/bloaty/build/bloaty
+COPY mise.toml justfile ./
+ENV MISE_TRUSTED_CONFIG_PATHS=/app/bloatviz/mise.toml
+RUN mise install
+RUN mise exec -- just bloaty && strip target/bloaty/build/bloaty
 
 ######################
 # Build dependencies #
