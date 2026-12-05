@@ -43,10 +43,11 @@ RUN case "$TARGETARCH" in \
 
 COPY mise.toml justfile ./
 ENV MISE_TRUSTED_CONFIG_PATHS=/app/bloatviz/mise.toml
-RUN mise install
 # Docker has no systemd scope to cap the compile, so --build-arg BLOATY_JOBS=N lowers its jobs
 ARG BLOATY_JOBS
-RUN mise exec -- just bloaty && strip target/bloaty/build/bloaty
+# The cache keeps mise's tools between builds
+RUN --mount=type=cache,target=/root/.local/share/mise \
+    mise install && mise exec -- just bloaty && strip target/bloaty/build/bloaty
 
 ######################
 # Build dependencies #
@@ -57,14 +58,16 @@ FROM chef AS builder
 COPY --from=planner /app/bloatviz/recipe.json recipe.json
 # Build dependencies - if the Cargo.toml files have not changed between runs,
 # then this will remain cached (and not rerun)
-RUN cargo chef cook --release --recipe-path recipe.json
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    cargo chef cook --release --recipe-path recipe.json
 
 #####################
 # Build application #
 #####################
 
 COPY . .
-RUN cargo build --release --package bloatviz -vv
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    cargo build --release --package bloatviz -vv
 
 RUN mkdir /out && \
     cp /app/bloatviz/target/release/bloatviz /out && \
