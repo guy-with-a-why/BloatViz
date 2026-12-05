@@ -523,10 +523,12 @@ pub enum TreeError {
 
 #[cfg(test)]
 mod tests {
-    use std::fmt::Write;
+    use std::{fmt::Write, sync::LazyLock};
 
     use super::*;
     use crate::style::{ColorBy, ColorTheme};
+
+    static COLONS: LazyLock<Vec<String>> = LazyLock::new(|| strings(&["::"]));
 
     const ITEMS: &[(&str, usize, usize)] = &[
         ("std::io::read", 10, 20),
@@ -600,8 +602,7 @@ mod tests {
 
     #[test]
     fn splits_on_the_separator_and_adds_up_sizes() {
-        let split = strings(&["::"]);
-        let tree = render(&generator(ITEMS, &[], &[], &split).unwrap());
+        let tree = render(&generator(ITEMS, &[], &[], &COLONS).unwrap());
         let expected = concat!(
             "std 18/23\n",
             "  io 15/20\n",
@@ -636,8 +637,7 @@ mod tests {
 
     #[test]
     fn nodes_keep_their_full_name() {
-        let split = strings(&["::"]);
-        let generator = generator(ITEMS, &[], &[], &split).unwrap();
+        let generator = generator(ITEMS, &[], &[], &COLONS).unwrap();
         let full = |segment: &str| {
             let node = generator.tree.iter().find(|n| n.data().matches(segment));
             node.unwrap().data().full().to_owned()
@@ -648,32 +648,28 @@ mod tests {
 
     #[test]
     fn symbol_can_hold_children() {
-        let split = strings(&["::"]);
         let items = [("foo::bar", 2, 2), ("foo", 1, 1)];
-        let tree = render(&generator(&items, &[], &[], &split).unwrap());
+        let tree = render(&generator(&items, &[], &[], &COLONS).unwrap());
         assert_eq!(tree, "foo 3/3 sym\n  bar 2/2 sym\n");
     }
 
     #[test]
     fn symbol_listed_first_can_hold_children() {
-        let split = strings(&["::"]);
         let items = [("foo", 1, 1), ("foo::bar", 2, 2)];
-        let tree = render(&generator(&items, &[], &[], &split).unwrap());
+        let tree = render(&generator(&items, &[], &[], &COLONS).unwrap());
         assert_eq!(tree, "foo 3/3 sym\n  bar 2/2 sym\n");
     }
 
     #[test]
     fn duplicate_symbol_is_an_error() {
-        let split = strings(&["::"]);
         let items = [("std::fmt", 1, 1), ("std::fmt", 2, 2)];
-        let err = generator(&items, &[], &[], &split).unwrap_err();
+        let err = generator(&items, &[], &[], &COLONS).unwrap_err();
         assert!(matches!(err, TreeError::DuplicateSymbol(ref s) if s == "std::fmt"));
     }
 
     #[test]
     fn namespace_keeps_only_matches() {
-        let split = strings(&["::"]);
-        let tree = render(&generator(ITEMS, &["std"], &[], &split).unwrap());
+        let tree = render(&generator(ITEMS, &["std"], &[], &COLONS).unwrap());
         let expected = concat!(
             "std 18/23\n",
             "  io 15/20\n",
@@ -686,8 +682,7 @@ mod tests {
 
     #[test]
     fn each_namespace_keeps_its_matches() {
-        let split = strings(&["::"]);
-        let tree = render(&generator(ITEMS, &["std::io", "main"], &[], &split).unwrap());
+        let tree = render(&generator(ITEMS, &["std::io", "main"], &[], &COLONS).unwrap());
         let expected = concat!(
             "std 15/20\n",
             "  io 15/20\n",
@@ -700,15 +695,13 @@ mod tests {
 
     #[test]
     fn exclude_drops_matches() {
-        let split = strings(&["::"]);
-        let tree = render(&generator(ITEMS, &[], &["std::io"], &split).unwrap());
+        let tree = render(&generator(ITEMS, &[], &["std::io"], &COLONS).unwrap());
         assert_eq!(tree, "std 3/3\n  fmt 3/3 sym\nmain 1/2 sym\n");
     }
 
     #[test]
     fn exclude_wins_inside_a_namespace() {
-        let split = strings(&["::"]);
-        let tree = render(&generator(ITEMS, &["std"], &["std::fmt"], &split).unwrap());
+        let tree = render(&generator(ITEMS, &["std"], &["std::fmt"], &COLONS).unwrap());
         let expected = concat!(
             "std 15/20\n",
             "  io 15/20\n",
