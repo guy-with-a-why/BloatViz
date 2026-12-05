@@ -253,9 +253,15 @@ mod tests {
     }
 
     #[test]
+    fn shrink_leaves_a_side_narrower_than_the_margin() {
+        let narrow = Rectangle::from_points(0., 0., 10., 100.).shrink_by(16., 16.);
+        assert_eq!(narrow, Rectangle::from_points(0., 8., 10., 84.));
+    }
+
+    #[test]
     fn shrink_stops_at_the_margin() {
-        let small = Rectangle::from_points(0., 0., 10., 20.).shrink_by(16., 16.);
-        assert_eq!(small, Rectangle::from_points(0., 2., 10., 16.));
+        let short = Rectangle::from_points(0., 0., 100., 20.).shrink_by(16., 16.);
+        assert_eq!(short, Rectangle::from_points(8., 2., 84., 16.));
     }
 
     fn overlap(a: Rectangle, b: Rectangle) -> f64 {
