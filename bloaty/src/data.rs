@@ -64,9 +64,12 @@ impl Row {
     }
 }
 
+/// An item's size in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SizeInfo {
+    /// Bytes the item takes up in the file.
     pub file: usize,
+    /// Bytes the item takes up in memory once loaded.
     pub vm: usize,
 }
 
