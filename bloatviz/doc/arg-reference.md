@@ -7,7 +7,7 @@ In addition the following environment variables can be used by the program:
 
 ## Bloaty Options
 
-* `-b`, `--bloaty-path=PATH` — Specify a path to the bloaty executable. If not specified, the internal statically-linked copy of Bloaty will be used. See also `BLOATY_PATH` environment variable.
+* `-b`, `--bloaty-path=PATH` — Specify a path to the bloaty executable. If not specified, `BLOATY_PATH` is used, then `bloaty` from your `PATH`.
 * `-d`, `--source=SOURCE` — Set the information source. For the information on what each source means, check the [Bloaty docs](https://github.com/google/bloaty/blob/main/doc/using.md#data-sources.). \nAvailable Sources: (\* - Denotes requirement of debug symbols)
   * `armembers`
   * `compileunits` (\*)
