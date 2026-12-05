@@ -82,7 +82,9 @@ impl<T> MapItem<T> {
 pub(crate) struct TreemapLayout;
 
 impl TreemapLayout {
-    pub(crate) fn layout_items<T>(items: &mut [MapItem<T>], bounds: Rectangle) {
+    /// Removes the items without a positive size and lays out the rest within `bounds`.
+    pub(crate) fn layout_items<T>(items: &mut Vec<MapItem<T>>, bounds: Rectangle) {
+        items.retain(|item| item.size > 0.0);
         sort_descending(items);
         Self::layout_items_at(items, bounds);
     }
@@ -244,6 +246,24 @@ mod tests {
                 Rectangle::from_points(0., 0., 50., 75.),
             ]
         );
+    }
+
+    #[test]
+    fn two_zero_items_draw_no_box() {
+        let bounds = Rectangle::from_points(0., 0., 100., 100.);
+        assert_eq!(layout(&[0., 0.], bounds), []);
+    }
+
+    #[test]
+    fn three_zero_items_draw_no_box() {
+        let bounds = Rectangle::from_points(0., 0., 100., 100.);
+        assert_eq!(layout(&[0., 0., 0.], bounds), []);
+    }
+
+    #[test]
+    fn zero_items_leave_the_bounds_to_the_rest() {
+        let bounds = Rectangle::from_points(0., 0., 100., 100.);
+        assert_eq!(layout(&[5., 0., 0., 0.], bounds), [bounds]);
     }
 
     #[test]
