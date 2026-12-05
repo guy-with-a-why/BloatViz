@@ -5,3 +5,4 @@ std::io::write	80	80
 [section .bss]	64	0
 main	60	60
 core::ptr::drop	40	40
+alloc::vec::Vec<&str>::push	30	30
