@@ -200,6 +200,8 @@ fn aspect(big: f64, small: f64, a: f64, b: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     /// Lays out `sizes` and returns each item's box in input order.
@@ -254,5 +256,44 @@ mod tests {
     fn shrink_stops_at_the_margin() {
         let small = Rectangle::from_points(0., 0., 10., 20.).shrink_by(16., 16.);
         assert_eq!(small, Rectangle::from_points(0., 2., 10., 16.));
+    }
+
+    fn overlap(a: Rectangle, b: Rectangle) -> f64 {
+        let w = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
+        let h = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
+        w.max(0.) * h.max(0.)
+    }
+
+    proptest! {
+        #[test]
+        fn layout_fills_its_bounds(
+            sizes in prop::collection::vec(1u32..1_000_000, 1..64),
+            x in -1000.0..1000.0f64,
+            y in -1000.0..1000.0f64,
+            w in 1.0..2000.0f64,
+            h in 1.0..2000.0f64,
+        ) {
+            let bounds = Rectangle::from_points(x, y, w, h);
+            let sizes = sizes.into_iter().map(f64::from).collect::<Vec<_>>();
+            let boxes = layout(&sizes, bounds);
+            let edge = 1e-9 * w.max(h).max(x.abs()).max(y.abs());
+            let area = 1e-9 * w * h;
+
+            for b in &boxes {
+                prop_assert!(b.w >= 0. && b.h >= 0., "negative box {b:?}");
+                prop_assert!(b.x >= x - edge && b.y >= y - edge, "box {b:?} outside {bounds:?}");
+                prop_assert!(
+                    b.x + b.w <= x + w + edge && b.y + b.h <= y + h + edge,
+                    "box {b:?} outside {bounds:?}"
+                );
+            }
+            for (i, a) in boxes.iter().enumerate() {
+                for b in &boxes[i + 1..] {
+                    prop_assert!(overlap(*a, *b) <= area, "{a:?} overlaps {b:?}");
+                }
+            }
+            let covered = boxes.iter().map(|b| b.w * b.h).sum::<f64>();
+            prop_assert!((covered - w * h).abs() <= area, "boxes cover {covered} of {}", w * h);
+        }
     }
 }
