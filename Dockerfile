@@ -67,7 +67,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    cargo build --release --package bloatviz -vv
+    cargo build --release --locked --package bloatviz -vv
 
 RUN mkdir /out && \
     cp /app/bloatviz/target/release/bloatviz /out && \
