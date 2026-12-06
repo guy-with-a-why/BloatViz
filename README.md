@@ -39,6 +39,16 @@ This writes `myapp.svg` to the current directory. The options most binaries need
 
 BloatViz is tested mainly on `x86_64-unknown-linux-gnu`. On macOS, generate debug info with `dsymutil` and pass the `.dSYM` with `--debug-file`.
 
+## Audit
+
+`--audit` prints a Markdown report of the binary's exploit mitigations instead of drawing it. Pass an output path to save it.
+
+```sh
+bloatviz --audit target/release/myapp
+```
+
+It checks position-independent code, RELRO, a non-executable stack, writable and executable segments, text relocations, RPATH and RUNPATH, the stack protector, `_FORTIFY_SOURCE` and control-flow protection: CET on x86-64, BTI and PAC on AArch64. Each gap comes with a fix, with Rust flags when the binary is Rust. The linker turns CET or BTI off for the whole binary when one object lacks it, so the report names the compile units with the most functions that don't start with a landing pad. It reads 64-bit ELF only.
+
 ## Contributing
 
 Read [AGENTS.md](https://github.com/guy-with-a-why/BloatViz/blob/main/AGENTS.md) before your first change. It covers the commands, the conventions and how to use AI here.
