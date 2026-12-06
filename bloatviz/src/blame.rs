@@ -5,7 +5,7 @@
 
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     process::Command,
 };
 
@@ -68,28 +68,14 @@ impl Blame {
         let root = repo
             .canonicalize()
             .map_err(|e| BlameError::Repo(repo.to_owned(), e))?;
-        let tracked = run_git(&root, &["ls-files", "-z"], None)?
-            .split('\0')
-            .filter(|p| !p.is_empty())
-            .map(PathBuf::from)
-            .collect::<HashSet<_>>();
-
+        let mut files = Files::new(&root)?;
         let mut blame = Self::default();
-        let mut ids = HashMap::new();
-        let mut files = HashMap::new();
         for label in labels {
             let Some((path, line)) = split_label(label) else {
                 continue;
             };
-            let Some(rel) = resolve(&root, path).filter(|rel| tracked.contains(rel)) else {
+            let Some(lines) = files.lines(path, &mut blame.commits)? else {
                 continue;
-            };
-            let lines = match files.entry(rel) {
-                Entry::Occupied(e) => e.into_mut(),
-                Entry::Vacant(e) => {
-                    let text = run_git(&root, &["blame", "--porcelain"], Some(e.key()))?;
-                    e.insert(parse_porcelain(&text, &mut blame.commits, &mut ids))
-                }
             };
             if let Some(&Some(commit)) = lines.get(line - 1) {
                 blame.labels.insert(label.to_owned(), commit);
@@ -157,18 +143,70 @@ fn split_label(label: &str) -> Option<(&str, usize)> {
     Some((path, line))
 }
 
+/// The files labels name, each blamed once, however many ways labels spell its path.
+struct Files<'r, 'l> {
+    root: &'r Path,
+    tracked: HashSet<PathBuf>,
+    by_path: HashMap<&'l str, Option<usize>>,
+    by_file: HashMap<PathBuf, usize>,
+    blamed: Vec<Vec<Option<usize>>>,
+    ids: HashMap<String, usize>,
+}
+
+impl<'r, 'l> Files<'r, 'l> {
+    fn new(root: &'r Path) -> Result<Self, BlameError> {
+        let tracked = run_git(root, &["ls-files", "-z"], None)?
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from)
+            .collect();
+        Ok(Self {
+            root,
+            tracked,
+            by_path: HashMap::new(),
+            by_file: HashMap::new(),
+            blamed: Vec::new(),
+            ids: HashMap::new(),
+        })
+    }
+
+    /// Each line's index into `commits` for the tracked file at `path`, adding new commits.
+    fn lines(
+        &mut self,
+        path: &'l str,
+        commits: &mut Vec<Commit>,
+    ) -> Result<Option<&[Option<usize>]>, BlameError> {
+        let index = match self.by_path.get(path) {
+            Some(&index) => index,
+            None => {
+                let index = match resolve(self.root, path).filter(|f| self.tracked.contains(f)) {
+                    Some(file) => Some(self.blame(file, commits)?),
+                    None => None,
+                };
+                self.by_path.insert(path, index);
+                index
+            }
+        };
+        Ok(index.map(|i| self.blamed[i].as_slice()))
+    }
+
+    fn blame(&mut self, file: PathBuf, commits: &mut Vec<Commit>) -> Result<usize, BlameError> {
+        match self.by_file.entry(file) {
+            Entry::Occupied(e) => Ok(*e.get()),
+            Entry::Vacant(e) => {
+                let text = run_git(self.root, &["blame", "--porcelain"], Some(e.key()))?;
+                self.blamed
+                    .push(parse_porcelain(&text, commits, &mut self.ids));
+                Ok(*e.insert(self.blamed.len() - 1))
+            }
+        }
+    }
+}
+
+/// `path` relative to `root`, after resolving symlinks, `.` and `..`, if it exists under `root`.
 fn resolve(root: &Path, path: &str) -> Option<PathBuf> {
-    let path = Path::new(path);
-    let rel = if path.is_absolute() {
-        path.strip_prefix(root).ok()?
-    } else {
-        path
-    };
-    let rel = rel
-        .components()
-        .filter(|c| *c != Component::CurDir)
-        .collect::<PathBuf>();
-    root.join(&rel).is_file().then_some(rel)
+    let full = root.join(path).canonicalize().ok()?;
+    full.strip_prefix(root).ok().map(Path::to_path_buf)
 }
 
 /// The `git` command. Tests run it without the user's and the system's config.
@@ -316,7 +354,9 @@ mod tests {
 
     #[test]
     fn absolute_paths_must_lie_under_the_checkout() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let root = &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .canonicalize()
+            .unwrap();
         let inside = root.join("Cargo.toml");
         assert_eq!(
             resolve(root, inside.to_str().unwrap()),
@@ -324,6 +364,10 @@ mod tests {
         );
         assert_eq!(
             resolve(root, "./Cargo.toml"),
+            Some(PathBuf::from("Cargo.toml"))
+        );
+        assert_eq!(
+            resolve(root, "src/../Cargo.toml"),
             Some(PathBuf::from("Cargo.toml"))
         );
         assert_eq!(resolve(root, "/etc/hostname"), None);
@@ -406,6 +450,18 @@ mod tests {
         assert!(blame.get("a.rs:9").is_none());
         assert!(blame.get("untracked.rs:1").is_none());
         assert!(!blame.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn blames_a_file_through_a_symlink() {
+        let repo = Repo::new("blame-link");
+        repo.commit("a.rs", "one\n", "first", "@100 +0000");
+        std::os::unix::fs::symlink(&repo.0, repo.0.join("link")).unwrap();
+        let through = format!("{}/link/a.rs:1", repo.0.display());
+        let blame = Blame::load(&repo.0, [through.as_str(), "./a.rs:1"]).unwrap();
+        assert_eq!(blame.get(&through).unwrap().summary, "first");
+        assert_eq!(blame.get("./a.rs:1").unwrap().summary, "first");
     }
 
     #[test]
