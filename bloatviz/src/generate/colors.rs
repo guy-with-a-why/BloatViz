@@ -323,14 +323,14 @@ mod tests {
         let items = names
             .iter()
             .map(|&name| BloatyItem {
-                name,
+                name: name.into(),
                 vmsize: 1,
                 filesize: 1,
             })
-            .collect();
+            .collect::<Vec<_>>();
         let colorizer = Colorizer::new(ColorTheme::Huebow, map, by);
         let generator =
-            Generator::new(items, vec![], vec![], &split, colorizer, SizeBy::Vmsize).unwrap();
+            Generator::new(&items, vec![], vec![], &split, colorizer, SizeBy::Vmsize).unwrap();
         let painted = colorizer.paint_tree(generator.tree.as_ref());
         painted
             .iter()

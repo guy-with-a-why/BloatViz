@@ -2,7 +2,7 @@
 //!
 //! See [`Generator::new(..)`][Generator::new] and [`Generator::write_to_path(..)`][Generator::write_to_path].
 
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 
 use svg::node::{
     Text,
@@ -27,7 +27,7 @@ pub use colors::{ColorData, ColorMap, Colorizer};
 /// A single item as reported by Bloaty.
 #[derive(Debug, Clone)]
 pub struct BloatyItem<'a> {
-    pub(crate) name: &'a str,
+    pub(crate) name: Cow<'a, str>,
     pub(crate) vmsize: usize,
     pub(crate) filesize: usize,
 }
@@ -49,7 +49,7 @@ impl<'a> Generator<'a> {
     /// A filter selects the names whose leading segments, split on `split_on`, equal its own.
     /// One ending in `*` selects the names that start with the text before it.
     pub fn new(
-        items: Vec<BloatyItem<'a>>,
+        items: &'a [BloatyItem<'a>],
         namespaces: Vec<String>,
         excludes: Vec<String>,
         split_on: &'a [String],
@@ -59,29 +59,25 @@ impl<'a> Generator<'a> {
         let mut tree = Arena::new();
         let root = tree.add(PathSegment::Root { other: () }, None);
         for item in items {
-            if !(namespaces.is_empty()
-                || namespaces.iter().any(|ns| selects(ns, item.name, split_on)))
-            {
+            let name: &'a str = &item.name;
+            if !(namespaces.is_empty() || namespaces.iter().any(|ns| selects(ns, name, split_on))) {
                 continue;
             }
-            if excludes.iter().any(|ns| selects(ns, item.name, split_on)) {
+            if excludes.iter().any(|ns| selects(ns, name, split_on)) {
                 continue;
             }
             let mut current = root;
             let mut last = None;
-            for part in segments(item.name, split_on) {
+            for part in segments(name, split_on) {
                 let existing = tree.children(current).find(|c| c.data().matches(part));
                 if let Some(existing) = existing {
                     current = existing.id();
                 } else {
-                    let start_byte_diff = part.as_ptr() as usize - item.name.as_ptr() as usize;
-                    debug_assert_eq!(
-                        &item.name[start_byte_diff..start_byte_diff + part.len()],
-                        part
-                    );
+                    let start_byte_diff = part.as_ptr() as usize - name.as_ptr() as usize;
+                    debug_assert_eq!(&name[start_byte_diff..start_byte_diff + part.len()], part);
                     current = tree.add(
                         PathSegment::Namespace {
-                            full: &item.name[0..start_byte_diff + part.len()],
+                            full: &name[0..start_byte_diff + part.len()],
                             segment: part,
                             other: (),
                         },
@@ -565,11 +561,12 @@ mod tests {
         let items = items
             .iter()
             .map(|&(name, vmsize, filesize)| BloatyItem {
-                name,
+                name: name.into(),
                 vmsize,
                 filesize,
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let items: &'a [BloatyItem<'a>] = Vec::leak(items);
         let color = Colorizer::new(ColorTheme::Huebow, ColorMap::None, ColorBy::Random);
         Generator::new(
             items,

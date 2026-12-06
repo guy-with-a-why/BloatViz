@@ -343,7 +343,7 @@ impl Args {
             .reverse(reversed);
 
         crate::generate::Generator::new(
-            items,
+            &items,
             self.namespace_args.namespace,
             self.namespace_args.exclude,
             &self.namespace_args.split_on,

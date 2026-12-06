@@ -76,7 +76,7 @@ impl<'a> Extractor<'a> {
                 let size = row.size();
                 let name = row.get(self.source).ok_or(ExtractError::MissingSource)?;
                 Ok(BloatyItem {
-                    name,
+                    name: name.into(),
                     vmsize: size.vm,
                     filesize: size.file,
                 })
