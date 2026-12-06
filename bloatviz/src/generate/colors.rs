@@ -310,3 +310,94 @@ impl InnerColorData {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generate::{BloatyItem, Generator};
+    use crate::style::SizeBy;
+
+    /// Paints the tree built from `names` split on `::` and returns each node's value in insertion order, root first.
+    fn values(names: &[&str], by: ColorBy, map: ColorMap) -> Vec<f64> {
+        let split = vec!["::".to_owned()];
+        let items = names
+            .iter()
+            .map(|&name| BloatyItem {
+                name,
+                vmsize: 1,
+                filesize: 1,
+            })
+            .collect();
+        let colorizer = Colorizer::new(ColorTheme::Huebow, map, by);
+        let generator =
+            Generator::new(items, vec![], vec![], &split, colorizer, SizeBy::Vmsize).unwrap();
+        let painted = colorizer.paint_tree(generator.tree.as_ref());
+        painted
+            .iter()
+            .map(|n| n.data().other().1.0.value())
+            .collect()
+    }
+
+    fn assert_close(got: &[f64], want: &[f64]) {
+        assert_eq!(got.len(), want.len(), "{got:?} vs {want:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-12, "{got:?} vs {want:?}");
+        }
+    }
+
+    /// Depths 1 to 4 give raw values of 1/4, 1/2, 3/4 and 1.
+    const CHAIN: &[&str] = &["a::b::c"];
+
+    /// Name lengths 0, 1, 5 and 11 give uneven raw values of 0, 1/11, 5/11 and 1.
+    const UNEVEN: &[&str] = &["a::bb::cccc"];
+
+    #[test]
+    fn none_keeps_raw_values() {
+        let got = values(CHAIN, ColorBy::Depth, ColorMap::None);
+        assert_close(&got, &[0.25, 0.5, 0.75, 1.]);
+    }
+
+    #[test]
+    fn rescale_stretches_to_zero_and_one() {
+        let got = values(CHAIN, ColorBy::Depth, ColorMap::Rescale);
+        assert_close(&got, &[0., 1. / 3., 2. / 3., 1.]);
+    }
+
+    #[test]
+    fn square_squares_rescaled_values() {
+        let got = values(CHAIN, ColorBy::Depth, ColorMap::Square);
+        assert_close(&got, &[0., 1. / 9., 4. / 9., 1.]);
+    }
+
+    #[test]
+    fn sqrt_roots_rescaled_values() {
+        let got = values(CHAIN, ColorBy::Depth, ColorMap::Sqrt);
+        assert_close(&got, &[0., (1f64 / 3.).sqrt(), (2f64 / 3.).sqrt(), 1.]);
+    }
+
+    #[test]
+    fn uniform_spaces_values_evenly_by_rank() {
+        let raw = values(UNEVEN, ColorBy::Characters, ColorMap::None);
+        assert_close(&raw, &[0., 1. / 11., 5. / 11., 1.]);
+        let got = values(UNEVEN, ColorBy::Characters, ColorMap::Uniform);
+        assert_close(&got, &[0., 1. / 3., 2. / 3., 1.]);
+    }
+
+    #[test]
+    fn rescale_leaves_equal_values_alone() {
+        let got = values(&[], ColorBy::Depth, ColorMap::Rescale);
+        assert_close(&got, &[1.]);
+    }
+
+    #[test]
+    fn uniform_puts_a_lone_node_at_zero() {
+        let got = values(&[], ColorBy::Depth, ColorMap::Uniform);
+        assert_close(&got, &[0.]);
+    }
+
+    #[test]
+    fn rescale_keeps_ties_tied() {
+        let got = values(&["a", "b"], ColorBy::Depth, ColorMap::Rescale);
+        assert_close(&got, &[0., 1., 1.]);
+    }
+}
