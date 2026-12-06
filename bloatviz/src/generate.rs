@@ -100,7 +100,7 @@ impl<'a> Generator<'a> {
         let tree = tree
             .map(|id, p| {
                 let children_size = old
-                    .descendents(id)
+                    .descendants(id)
                     .skip(1)
                     .map(|n| n.data().own_size())
                     .reduce(|a, b| a + b)
@@ -166,10 +166,10 @@ impl<'a> Generator<'a> {
                 return vec![];
             }
             let children = layout_in(tree, bounds, parent, size);
-            let mut descendents = Vec::new();
+            let mut descendants = Vec::new();
             for child in &children {
                 let id = child.other().1;
-                descendents.extend(recursively_layout_in(
+                descendants.extend(recursively_layout_in(
                     tree,
                     child.bounds().shrink_by(16., 16.),
                     id,
@@ -179,7 +179,7 @@ impl<'a> Generator<'a> {
                 ));
             }
             let mut layout = children;
-            layout.extend(descendents);
+            layout.extend(descendants);
             layout
         }
 
