@@ -590,6 +590,8 @@ pub enum TreeError {
 mod tests {
     use std::{fmt::Write, sync::LazyLock};
 
+    use proptest::prelude::*;
+
     use super::*;
     use crate::style::{ColorBy, ColorTheme};
 
@@ -877,6 +879,25 @@ mod tests {
     fn empty_separator_splits_like_str_split() {
         let split_on = strings(&[""]);
         assert_eq!(split("a::b", &split_on), ["", "a", ":", ":", "b", ""]);
+    }
+
+    proptest! {
+        #[test]
+        fn segments_are_in_order_slices_of_the_name(
+            name in "[ab:<>\\- é]{0,24}",
+            separator in prop::sample::select(vec!["::", ":", "a", "<", "-", ""]),
+        ) {
+            let split_on = strings(&[separator]);
+            let parts = split(&name, &split_on);
+            prop_assert_eq!(parts.join(separator), name.as_str());
+            let mut end = 0;
+            for part in parts {
+                let start = part.as_ptr() as usize - name.as_ptr() as usize;
+                prop_assert!(start >= end);
+                prop_assert_eq!(&name[start..start + part.len()], part);
+                end = start + part.len();
+            }
+        }
     }
 
     #[test]
