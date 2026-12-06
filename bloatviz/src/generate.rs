@@ -315,7 +315,7 @@ fn segments<'s, 'o: 's>(name: &'s str, split_on: &'o [String]) -> impl Iterator<
     parts
 }
 
-/// Splits `name` on each `separator` that isn't inside `<…>`.
+/// Splits `name` on each `separator` that isn't inside `<…>` or right before one, as in `Vec::<u8>`.
 ///
 /// A name whose brackets don't balance, such as C++'s `operator<`, splits on every `separator`.
 fn split_outside_angles<'s>(name: &'s str, separator: &str) -> Vec<&'s str> {
@@ -326,7 +326,10 @@ fn split_outside_angles<'s>(name: &'s str, separator: &str) -> Vec<&'s str> {
     let mut parts = Vec::new();
     let (mut depth, mut start, mut i) = (0, 0, 0);
     while i < bytes.len() {
-        if depth == 0 && bytes[i..].starts_with(separator) {
+        if depth == 0
+            && bytes[i..].starts_with(separator)
+            && bytes.get(i + separator.len()) != Some(&b'<')
+        {
             parts.push(&name[start..i]);
             i += separator.len();
             start = i;
@@ -839,6 +842,15 @@ mod tests {
             split("a.b<c.d as e::F>::g", &split_on),
             ["a", "b<c.d as e::F>", "g"]
         );
+    }
+
+    #[test]
+    fn turbofish_stays_on_its_segment() {
+        assert_eq!(
+            split("a::B::<c::D>::new", &COLONS),
+            ["a", "B::<c::D>", "new"]
+        );
+        assert_eq!(split("a::f::<>", &COLONS), ["a", "f::<>"]);
     }
 
     #[test]
