@@ -1,0 +1,392 @@
+//! Ties each byte of a binary to the commit that last changed the source line it came from.
+//!
+//! Bloaty's `inlines` source labels bytes `path:line`. [`Blame::load`] runs `git blame` on every
+//! path it finds in a checkout and records the commit behind each labelled line.
+
+use std::{
+    collections::{HashMap, HashSet, hash_map::Entry},
+    path::{Component, Path, PathBuf},
+    process::Command,
+};
+
+use thiserror::Error;
+
+/// A commit that last changed one or more source lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Commit {
+    /// Author time, in seconds since the Unix epoch.
+    pub time: i64,
+    /// The commit's abbreviated id.
+    pub id: String,
+    /// The first line of the commit message.
+    pub summary: String,
+}
+
+impl Commit {
+    /// The commit's date, abbreviated id and summary on one line.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        if self.id.bytes().all(|b| b == b'0') {
+            return format!("{} not committed yet", date(self.time));
+        }
+        format!("{} {} {}", date(self.time), self.id, self.summary)
+    }
+}
+
+/// The commit behind each `path:line` label that `git blame` could account for.
+#[derive(Debug, Clone, Default)]
+pub struct Blame {
+    commits: Vec<Commit>,
+    labels: HashMap<String, usize>,
+}
+
+impl Blame {
+    /// Blames every `path:line` label whose path is a file tracked in the checkout at `repo`.
+    ///
+    /// A relative path is taken from `repo`. An absolute one counts only if it lies under `repo`.
+    /// Labels of other forms, line 0, and paths outside the checkout or untracked by git are
+    /// skipped. Fails if `git ls-files`, or `git blame` on a tracked file, fails.
+    pub fn load<'l>(
+        repo: &Path,
+        labels: impl IntoIterator<Item = &'l str>,
+    ) -> Result<Self, BlameError> {
+        let inside = Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["rev-parse", "--is-inside-work-tree"])
+            .output()
+            .map_err(BlameError::Git)?;
+        if !inside.status.success() {
+            return Err(BlameError::NotARepo(repo.to_owned()));
+        }
+        let root = repo
+            .canonicalize()
+            .map_err(|e| BlameError::Repo(repo.to_owned(), e))?;
+        let tracked = run_git(&root, &["ls-files", "-z"], None)?
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from)
+            .collect::<HashSet<_>>();
+
+        let mut blame = Self::default();
+        let mut ids = HashMap::new();
+        let mut files = HashMap::new();
+        for label in labels {
+            let Some((path, line)) = split_label(label) else {
+                continue;
+            };
+            let Some(rel) = resolve(&root, path).filter(|rel| tracked.contains(rel)) else {
+                continue;
+            };
+            let lines = match files.entry(rel) {
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) => {
+                    let text = run_git(&root, &["blame", "--porcelain"], Some(e.key()))?;
+                    e.insert(parse_porcelain(&text, &mut blame.commits, &mut ids))
+                }
+            };
+            if let Some(&Some(commit)) = lines.get(line - 1) {
+                blame.labels.insert(label.to_owned(), commit);
+            }
+        }
+        Ok(blame)
+    }
+
+    /// The commit behind `label`, if it was blamed.
+    #[must_use]
+    pub fn get(&self, label: &str) -> Option<&Commit> {
+        self.labels.get(label).map(|&i| &self.commits[i])
+    }
+
+    /// Whether no label was blamed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.labels.is_empty()
+    }
+}
+
+/// `git blame` couldn't be run on the checkout.
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum BlameError {
+    /// The `git` executable couldn't be run.
+    #[error("couldn't run git")]
+    Git(#[source] std::io::Error),
+    /// The path given isn't inside a git work tree.
+    #[error("'{}' isn't inside a git work tree", .0.display())]
+    NotARepo(PathBuf),
+    /// The checkout's path couldn't be resolved.
+    #[error("couldn't resolve '{}'", .0.display())]
+    Repo(PathBuf, #[source] std::io::Error),
+    /// A git command failed.
+    #[error("`git {command}` failed: {stderr}")]
+    Failed {
+        /// The git subcommand and its arguments.
+        command: String,
+        /// What git wrote to stderr.
+        stderr: String,
+    },
+}
+
+fn split_label(label: &str) -> Option<(&str, usize)> {
+    let (path, line) = label.rsplit_once(':')?;
+    let line = line.parse().ok().filter(|&l| l > 0)?;
+    Some((path, line))
+}
+
+fn resolve(root: &Path, path: &str) -> Option<PathBuf> {
+    let path = Path::new(path);
+    let rel = if path.is_absolute() {
+        path.strip_prefix(root).ok()?
+    } else {
+        path
+    };
+    let rel = rel
+        .components()
+        .filter(|c| *c != Component::CurDir)
+        .collect::<PathBuf>();
+    root.join(&rel).is_file().then_some(rel)
+}
+
+/// Runs git in `root` on `path`, if given, and returns what it printed.
+fn run_git(root: &Path, args: &[&str], path: Option<&Path>) -> Result<String, BlameError> {
+    let mut git = Command::new("git");
+    git.arg("-C").arg(root).args(args);
+    if let Some(path) = path {
+        git.arg("--").arg(path);
+    }
+    let out = git.output().map_err(BlameError::Git)?;
+    if !out.status.success() {
+        let mut command = args.join(" ");
+        if let Some(path) = path {
+            command = format!("{command} {}", path.display());
+        }
+        return Err(BlameError::Failed {
+            command,
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        });
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Each line's index into `commits`, by line number from 1, adding commits not yet in `ids`.
+fn parse_porcelain(
+    text: &str,
+    commits: &mut Vec<Commit>,
+    ids: &mut HashMap<String, usize>,
+) -> Vec<Option<usize>> {
+    let mut lines = Vec::new();
+    let mut current = None;
+    for row in text.lines() {
+        if row.starts_with('\t') {
+            continue;
+        }
+        let mut words = row.split(' ');
+        let first = words.next().unwrap_or_default();
+        if matches!(first.len(), 40 | 64) && first.bytes().all(|b| b.is_ascii_hexdigit()) {
+            let Some(line) = words.nth(1).and_then(|n| n.parse::<usize>().ok()) else {
+                continue;
+            };
+            if line == 0 {
+                continue;
+            }
+            let index = *ids.entry(first.to_owned()).or_insert_with(|| {
+                commits.push(Commit {
+                    time: 0,
+                    id: first[..7].to_owned(),
+                    summary: String::new(),
+                });
+                commits.len() - 1
+            });
+            if lines.len() < line {
+                lines.resize(line, None);
+            }
+            lines[line - 1] = Some(index);
+            current = Some(index);
+        } else if let Some(index) = current {
+            if let Some(time) = row.strip_prefix("author-time ") {
+                commits[index].time = time.parse().unwrap_or_default();
+            } else if let Some(summary) = row.strip_prefix("summary ") {
+                summary.clone_into(&mut commits[index].summary);
+            }
+        }
+    }
+    lines
+}
+
+/// The UTC date, as `YYYY-MM-DD`, of a time in seconds since the Unix epoch.
+fn date(unix: i64) -> String {
+    // Howard Hinnant's civil_from_days: https://howardhinnant.github.io/date_algorithms.html
+    let z = unix.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    #[test]
+    fn porcelain_gives_each_line_its_commit() {
+        let text = format!(
+            "{B} 1 2 1\nauthor-time 200\nsummary second\nfilename f\n\tlet b;\n\
+             {A} 1 1 1\nauthor-time 100\nsummary first\nfilename f\n\tlet a;\n\
+             {A} 2 3 1\nfilename f\n\tlet c;\n"
+        );
+        let mut commits = Vec::new();
+        let lines = parse_porcelain(&text, &mut commits, &mut HashMap::new());
+        let ids = lines
+            .iter()
+            .map(|l| commits[l.unwrap()].id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["aaaaaaa", "bbbbbbb", "aaaaaaa"]);
+        assert_eq!(commits[lines[0].unwrap()].time, 100);
+        assert_eq!(commits[lines[1].unwrap()].summary, "second");
+    }
+
+    #[test]
+    fn porcelain_reuses_commits_seen_in_earlier_files() {
+        let mut commits = Vec::new();
+        let mut ids = HashMap::new();
+        parse_porcelain(&format!("{A} 1 1 1\n\tx\n"), &mut commits, &mut ids);
+        let lines = parse_porcelain(&format!("{A} 1 1 1\n\ty\n"), &mut commits, &mut ids);
+        assert_eq!(commits.len(), 1);
+        assert_eq!(lines, [Some(0)]);
+    }
+
+    #[test]
+    fn uncommitted_lines_say_so() {
+        let commit = Commit {
+            time: 0,
+            id: "0000000".to_owned(),
+            summary: "Version of f from f".to_owned(),
+        };
+        assert_eq!(commit.describe(), "1970-01-01 not committed yet");
+    }
+
+    #[test]
+    fn labels_need_a_path_and_a_line_above_zero() {
+        assert_eq!(split_label("src/cli.rs:12"), Some(("src/cli.rs", 12)));
+        assert_eq!(split_label("src/cli.rs:0"), None);
+        assert_eq!(split_label("[section .text]"), None);
+    }
+
+    #[test]
+    fn absolute_paths_must_lie_under_the_checkout() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let inside = root.join("Cargo.toml");
+        assert_eq!(
+            resolve(root, inside.to_str().unwrap()),
+            Some(PathBuf::from("Cargo.toml"))
+        );
+        assert_eq!(
+            resolve(root, "./Cargo.toml"),
+            Some(PathBuf::from("Cargo.toml"))
+        );
+        assert_eq!(resolve(root, "/etc/hostname"), None);
+        assert_eq!(resolve(root, "no/such/file.rs"), None);
+    }
+
+    #[test]
+    fn dates_are_utc_calendar_days() {
+        assert_eq!(date(0), "1970-01-01");
+        assert_eq!(date(-86_400), "1969-12-31");
+        assert_eq!(date(951_782_400), "2000-02-29");
+        assert_eq!(date(1_733_443_200 + 86_399), "2024-12-06");
+    }
+
+    fn git(dir: &Path, args: &[&str], time: &str) {
+        let ok = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+            .args(args)
+            .env("GIT_AUTHOR_DATE", time)
+            .env("GIT_COMMITTER_DATE", time)
+            .output()
+            .unwrap()
+            .status
+            .success();
+        assert!(ok, "git {args:?} failed");
+    }
+
+    #[test]
+    fn blames_tracked_lines_in_a_checkout() {
+        let dir = std::env::temp_dir().join(format!("bloatviz-blame-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q"], "@0 +0000");
+        std::fs::write(dir.join("a.rs"), "one\ntwo\n").unwrap();
+        git(&dir, &["add", "a.rs"], "@0 +0000");
+        git(&dir, &["commit", "-qm", "first"], "@100 +0000");
+        std::fs::write(dir.join("a.rs"), "one\nTWO\n").unwrap();
+        git(&dir, &["commit", "-qam", "second"], "@86500 +0000");
+        std::fs::write(dir.join("untracked.rs"), "x\n").unwrap();
+
+        let blame = Blame::load(
+            &dir,
+            [
+                "a.rs:1",
+                "a.rs:2",
+                "a.rs:9",
+                "untracked.rs:1",
+                "[section .text]",
+            ],
+        )
+        .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(blame.get("a.rs:1").unwrap().summary, "first");
+        assert!(
+            blame
+                .get("a.rs:2")
+                .unwrap()
+                .describe()
+                .starts_with("1970-01-02 ")
+        );
+        assert!(blame.get("a.rs:9").is_none());
+        assert!(blame.get("untracked.rs:1").is_none());
+        assert!(!blame.is_empty());
+    }
+
+    #[test]
+    fn a_failing_blame_is_an_error() {
+        let dir = std::env::temp_dir().join(format!("bloatviz-blame-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q"], "@0 +0000");
+        std::fs::write(dir.join("a.rs"), "one\n").unwrap();
+        git(&dir, &["add", "a.rs"], "@0 +0000");
+        git(&dir, &["commit", "-qm", "first"], "@100 +0000");
+        git(
+            &dir,
+            &["config", "blame.ignoreRevsFile", "missing"],
+            "@0 +0000",
+        );
+
+        let result = Blame::load(&dir, ["a.rs:1"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let Err(BlameError::Failed { command, stderr }) = result else {
+            panic!("expected a git failure, got {result:?}");
+        };
+        assert_eq!(command, "blame --porcelain a.rs");
+        assert!(stderr.contains("missing"), "{stderr}");
+    }
+
+    #[test]
+    fn a_directory_outside_git_is_an_error() {
+        let err = Blame::load(Path::new("/"), []).unwrap_err();
+        assert!(matches!(err, BlameError::NotARepo(_)));
+    }
+}
