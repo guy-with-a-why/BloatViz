@@ -19,7 +19,7 @@ In addition the following environment variables can be used by the program:
   * `shortsymbols` (\*)
   * `fullsymbols` (\*) — **Default**
 
-  The symbol sources read legacy Rust names: the hash goes, the escapes are decoded and instances that only differ by hash become one item.
+  `symbols`, `shortsymbols` and `fullsymbols` read legacy Rust names: the hash goes, the escapes are decoded and instances that only differ by hash become one item.
 * `--dump=FILE` — Dump Bloaty's raw output to a file
 * `-f`, `--debug-file=FILE` — Where to find symbol information. Useful for debugging stripped binaries, with `BINARY` as the stripped binary you can specify `--debug-file=<path to unstripped binary>` in addition to use the symbol information. See the available sources above for which data requires this information.
 
