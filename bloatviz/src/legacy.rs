@@ -27,7 +27,7 @@ pub(crate) fn clean(name: &str) -> Cow<'_, str> {
     let mut rest = name;
     while let Some(c) = rest.chars().next() {
         let starts_segment = out.is_empty() || out.ends_with("::");
-        if c == '_' && starts_segment && rest[1..].starts_with('$') {
+        if starts_segment && rest.starts_with("_$") {
             rest = &rest[1..];
         } else if let Some(after) = rest.strip_prefix('$')
             && let Some((code, after)) = after.split_once('$')
