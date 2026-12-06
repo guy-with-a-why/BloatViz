@@ -2,10 +2,22 @@
 
 use std::borrow::Cow;
 
-/// Decodes the `$..$` escapes in a legacy Rust name and turns `..` back into `::`.
+/// Drops the trailing `::h<16 hex digits>` hash of a legacy Rust name.
 ///
-/// A name without a `$` is not a legacy Rust name and comes back as it is.
+/// Instances of one generic function differ only by this hash.
+fn without_hash(name: &str) -> &str {
+    name.rsplit_once("::h")
+        .filter(|(_, hash)| {
+            hash.len() == 16 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+        .map_or(name, |(path, _)| path)
+}
+
+/// Reads a legacy Rust name: drops its hash, decodes its `$..$` escapes and turns `..` back into `::`.
+///
+/// Other names come back as they are.
 pub(crate) fn clean(name: &str) -> Cow<'_, str> {
+    let name = without_hash(name);
     if !name.contains('$') {
         return Cow::Borrowed(name);
     }
@@ -63,6 +75,32 @@ mod tests {
             "[section .text]",
             "a..b",
             "std::vec::Vec<u8>",
+        ] {
+            assert_eq!(clean(name), name);
+        }
+    }
+
+    #[test]
+    fn drops_the_hash() {
+        assert_eq!(
+            clean("legacydemo::show::h3cf32929b81a176f"),
+            "legacydemo::show"
+        );
+        assert_eq!(
+            clean("_$LT$m..W$GT$::fmt::h52b198d0fce570e4"),
+            "<m::W>::fmt"
+        );
+    }
+
+    #[test]
+    fn keeps_names_that_only_look_like_a_hash() {
+        for name in [
+            "a::hello",
+            "a::h3cf32929b81a176",
+            "a::h3cf32929b81a176f0",
+            "a::h3CF32929B81A176F",
+            "a::h3cf32929b81a176g",
+            "h3cf32929b81a176f",
         ] {
             assert_eq!(clean(name), name);
         }

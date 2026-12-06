@@ -208,6 +208,16 @@ mod tests {
     }
 
     #[test]
+    fn legacy_instances_become_one_item() {
+        let items = parse(&[
+            "symbols\tvmsize\tfilesize",
+            "m::show::h3cf32929b81a176f\t10\t10",
+            "m::show::hece25661c7fbc733\t20\t20",
+        ]);
+        assert_eq!(items, [("m::show".to_owned(), 30, 30)]);
+    }
+
+    #[test]
     fn other_sources_keep_their_names() {
         let row = "a$LT$b\t1\t1";
         for source in [InfoSource::CompileUnits, InfoSource::RawSymbols] {
