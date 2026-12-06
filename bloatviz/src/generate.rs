@@ -520,3 +520,194 @@ pub enum TreeError {
     #[error("root node cannot be a symbol")]
     PromotedRoot,
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{fmt::Write, sync::LazyLock};
+
+    use super::*;
+    use crate::style::{ColorBy, ColorTheme};
+
+    static COLONS: LazyLock<Vec<String>> = LazyLock::new(|| strings(&["::"]));
+
+    const ITEMS: &[(&str, usize, usize)] = &[
+        ("std::io::read", 10, 20),
+        ("std::io::write", 5, 0),
+        ("std::fmt", 3, 3),
+        ("main", 1, 2),
+    ];
+
+    fn strings(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    fn generator<'a>(
+        items: &[(&'a str, usize, usize)],
+        namespaces: &[&str],
+        excludes: &[&str],
+        split_on: &'a [String],
+    ) -> Result<Generator<'a>, TreeError> {
+        let items = items
+            .iter()
+            .map(|&(name, vmsize, filesize)| BloatyItem {
+                name,
+                vmsize,
+                filesize,
+            })
+            .collect();
+        let color = Colorizer::new(ColorTheme::Huebow, ColorMap::None, ColorBy::Random);
+        Generator::new(
+            items,
+            strings(namespaces),
+            strings(excludes),
+            split_on,
+            color,
+            SizeBy::Vmsize,
+        )
+    }
+
+    /// One line per node, indented by depth: segment, total VM/file size and `sym` for symbols.
+    fn render(generator: &Generator) -> String {
+        fn walk(
+            tree: &Arena<SizedPathSegment<'_, ()>, Frozen>,
+            id: NodeId,
+            depth: usize,
+            out: &mut String,
+        ) {
+            for child in tree.children(id) {
+                let segment = child.data();
+                let total = segment.total_size();
+                let kind = if matches!(segment, PathSegment::Symbol { .. }) {
+                    " sym"
+                } else {
+                    ""
+                };
+                writeln!(
+                    out,
+                    "{}{} {}/{}{kind}",
+                    "  ".repeat(depth),
+                    segment.segment().unwrap(),
+                    total.vmsize,
+                    total.filesize
+                )
+                .unwrap();
+                walk(tree, child.id(), depth + 1, out);
+            }
+        }
+        let root = generator.tree.root_nodes().next().unwrap().id();
+        let mut out = String::new();
+        walk(&generator.tree, root, 0, &mut out);
+        out
+    }
+
+    #[test]
+    fn splits_on_the_separator_and_adds_up_sizes() {
+        let tree = render(&generator(ITEMS, &[], &[], &COLONS).unwrap());
+        let expected = concat!(
+            "std 18/23\n",
+            "  io 15/20\n",
+            "    read 10/20 sym\n",
+            "    write 5/0 sym\n",
+            "  fmt 3/3 sym\n",
+            "main 1/2 sym\n",
+        );
+        assert_eq!(tree, expected);
+    }
+
+    #[test]
+    fn no_separator_keeps_names_whole() {
+        let tree = render(&generator(ITEMS, &[], &[], &[]).unwrap());
+        let expected = concat!(
+            "std::io::read 10/20 sym\n",
+            "std::io::write 5/0 sym\n",
+            "std::fmt 3/3 sym\n",
+            "main 1/2 sym\n",
+        );
+        assert_eq!(tree, expected);
+    }
+
+    #[test]
+    fn every_separator_splits() {
+        let split = strings(&["::", "."]);
+        let items = [("a::b.c", 1, 1), ("a::d", 2, 2)];
+        let tree = render(&generator(&items, &[], &[], &split).unwrap());
+        let expected = concat!("a 3/3\n", "  b 1/1\n", "    c 1/1 sym\n", "  d 2/2 sym\n");
+        assert_eq!(tree, expected);
+    }
+
+    #[test]
+    fn nodes_keep_their_full_name() {
+        let generator = generator(ITEMS, &[], &[], &COLONS).unwrap();
+        let full = |segment: &str| {
+            let node = generator.tree.iter().find(|n| n.data().matches(segment));
+            node.unwrap().data().full().to_owned()
+        };
+        assert_eq!(full("io"), "std::io");
+        assert_eq!(full("read"), "std::io::read");
+    }
+
+    #[test]
+    fn symbol_can_hold_children() {
+        let items = [("foo::bar", 2, 2), ("foo", 1, 1)];
+        let tree = render(&generator(&items, &[], &[], &COLONS).unwrap());
+        assert_eq!(tree, "foo 3/3 sym\n  bar 2/2 sym\n");
+    }
+
+    #[test]
+    fn symbol_listed_first_can_hold_children() {
+        let items = [("foo", 1, 1), ("foo::bar", 2, 2)];
+        let tree = render(&generator(&items, &[], &[], &COLONS).unwrap());
+        assert_eq!(tree, "foo 3/3 sym\n  bar 2/2 sym\n");
+    }
+
+    #[test]
+    fn duplicate_symbol_is_an_error() {
+        let items = [("std::fmt", 1, 1), ("std::fmt", 2, 2)];
+        let err = generator(&items, &[], &[], &COLONS).unwrap_err();
+        assert!(matches!(err, TreeError::DuplicateSymbol(ref s) if s == "std::fmt"));
+    }
+
+    #[test]
+    fn namespace_keeps_only_matches() {
+        let tree = render(&generator(ITEMS, &["std"], &[], &COLONS).unwrap());
+        let expected = concat!(
+            "std 18/23\n",
+            "  io 15/20\n",
+            "    read 10/20 sym\n",
+            "    write 5/0 sym\n",
+            "  fmt 3/3 sym\n",
+        );
+        assert_eq!(tree, expected);
+    }
+
+    #[test]
+    fn each_namespace_keeps_its_matches() {
+        let tree = render(&generator(ITEMS, &["std::io", "main"], &[], &COLONS).unwrap());
+        let expected = concat!(
+            "std 15/20\n",
+            "  io 15/20\n",
+            "    read 10/20 sym\n",
+            "    write 5/0 sym\n",
+            "main 1/2 sym\n",
+        );
+        assert_eq!(tree, expected);
+    }
+
+    #[test]
+    fn exclude_drops_matches() {
+        let tree = render(&generator(ITEMS, &[], &["std::io"], &COLONS).unwrap());
+        assert_eq!(tree, "std 3/3\n  fmt 3/3 sym\nmain 1/2 sym\n");
+    }
+
+    #[test]
+    fn exclude_wins_inside_a_namespace() {
+        let tree = render(&generator(ITEMS, &["std"], &["std::fmt"], &COLONS).unwrap());
+        let expected = concat!(
+            "std 15/20\n",
+            "  io 15/20\n",
+            "    read 10/20 sym\n",
+            "    write 5/0 sym\n",
+        );
+        assert_eq!(tree, expected);
+    }
+}
