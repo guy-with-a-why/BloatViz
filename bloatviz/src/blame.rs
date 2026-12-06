@@ -56,8 +56,14 @@ impl Blame {
             .args(["rev-parse", "--is-inside-work-tree"])
             .output()
             .map_err(BlameError::Git)?;
-        if !inside.status.success() {
-            return Err(BlameError::NotARepo(repo.to_owned()));
+        let answer = String::from_utf8_lossy(&inside.stdout);
+        if !inside.status.success() || answer.trim() != "true" {
+            let stderr = String::from_utf8_lossy(&inside.stderr);
+            let reason = match stderr.trim() {
+                "" => format!("git says '{}'", answer.trim()),
+                stderr => stderr.to_owned(),
+            };
+            return Err(BlameError::NotARepo(repo.to_owned(), reason));
         }
         let root = repo
             .canonicalize()
@@ -129,9 +135,9 @@ pub enum BlameError {
     /// The `git` executable couldn't be run.
     #[error("couldn't run git")]
     Git(#[source] std::io::Error),
-    /// The path given isn't inside a git work tree.
-    #[error("'{}' isn't inside a git work tree", .0.display())]
-    NotARepo(PathBuf),
+    /// The path given isn't inside a git work tree, for the reason given.
+    #[error("'{}' isn't inside a git work tree: {}", .0.display(), .1)]
+    NotARepo(PathBuf, String),
     /// The checkout's path couldn't be resolved.
     #[error("couldn't resolve '{}'", .0.display())]
     Repo(PathBuf, #[source] std::io::Error),
@@ -419,6 +425,22 @@ mod tests {
     #[test]
     fn a_directory_outside_git_is_an_error() {
         let err = Blame::load(Path::new("/"), []).unwrap_err();
-        assert!(matches!(err, BlameError::NotARepo(_)));
+        let BlameError::NotARepo(_, reason) = err else {
+            panic!("expected NotARepo, got {err:?}");
+        };
+        assert!(reason.contains("not a git repository"), "{reason}");
+    }
+
+    #[test]
+    fn the_git_directory_is_not_a_work_tree() {
+        let repo = Repo::new("blame-git-dir");
+        let err = Blame::load(&repo.0.join(".git"), []).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "'{}' isn't inside a git work tree: git says 'false'",
+                repo.0.join(".git").display()
+            )
+        );
     }
 }
