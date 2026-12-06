@@ -413,9 +413,9 @@ mod test {
             .collect()
     }
 
-    fn flags(text: &str) -> BTreeSet<&str> {
-        words(text)
-            .into_iter()
+    fn flags<'a>(heads: impl Iterator<Item = &'a str>) -> BTreeSet<&'a str> {
+        heads
+            .flat_map(words)
             .filter(|word| {
                 word.strip_prefix("--")
                     .is_some_and(|name| name.starts_with(|c: char| c.is_ascii_lowercase()))
@@ -432,7 +432,17 @@ mod test {
             .run_inner(["--help", "--help"].as_slice())
             .unwrap_err()
             .unwrap_stdout();
-        let (help, reference) = (flags(&help), flags(REFERENCE));
+        let help = flags(help.lines().filter_map(|line| {
+            let option = line.trim_start();
+            (line.len() - option.len() <= 8 && option.starts_with('-'))
+                .then(|| option.split("  ").next().unwrap_or(option))
+        }));
+        let reference = flags(
+            REFERENCE
+                .lines()
+                .filter(|line| line.starts_with("* `-"))
+                .map(|line| line.split('—').next().unwrap_or(line)),
+        );
         assert_eq!(
             help.difference(&reference).collect::<Vec<_>>(),
             Vec::<&&str>::new(),
