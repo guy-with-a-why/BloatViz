@@ -490,15 +490,14 @@ mod test {
     fn reference_lists_the_values_and_default_of_each_option() {
         use strum::VariantNames;
 
-        let Ok(Args {
+        let Args {
             bloaty_args,
             namespace_args,
             style_args,
             ..
-        }) = args().run_inner(["BINARY"].as_slice())
-        else {
-            panic!("expected the defaults to parse");
-        };
+        } = args()
+            .run_inner(["BINARY"].as_slice())
+            .expect("the defaults parse");
 
         check_values(
             "source",
