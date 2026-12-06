@@ -79,10 +79,7 @@ impl<'a> Extractor<'a> {
     pub fn parse<'b>(&self, data: &'b Data) -> Result<Vec<BloatyItem<'b>>, ExtractError> {
         let reads_symbols = matches!(
             self.source,
-            InfoSource::Symbols
-                | InfoSource::ShortSymbols
-                | InfoSource::FullSymbols
-                | InfoSource::Inlines
+            InfoSource::Symbols | InfoSource::ShortSymbols | InfoSource::FullSymbols
         );
         let items = data
             .into_iter()
@@ -221,7 +218,11 @@ mod tests {
     #[test]
     fn other_sources_keep_their_names() {
         let row = "a$LT$b::h0123456789abcdef\t1\t1";
-        for source in [InfoSource::CompileUnits, InfoSource::RawSymbols] {
+        for source in [
+            InfoSource::CompileUnits,
+            InfoSource::Inlines,
+            InfoSource::RawSymbols,
+        ] {
             let header = format!("{}\tvmsize\tfilesize", source.as_option());
             let items = parse_from(source, &[&header, row]);
             assert_eq!(items[0].0, "a$LT$b::h0123456789abcdef");
