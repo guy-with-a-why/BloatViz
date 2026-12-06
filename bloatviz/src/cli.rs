@@ -448,8 +448,10 @@ mod test {
     /// The reference's lines for `flag`: its own and the ones under it, up to the next option or heading.
     #[track_caller]
     fn section(flag: &str) -> Vec<&'static str> {
-        let marker = format!("--{flag}=");
-        let mut lines = REFERENCE.lines().skip_while(|line| !line.contains(&marker));
+        let marker = format!("`--{flag}=");
+        let mut lines = REFERENCE
+            .lines()
+            .skip_while(|line| !(line.starts_with("* ") && line.contains(&marker)));
         let first = lines
             .next()
             .unwrap_or_else(|| panic!("arg-reference.md has no `--{flag}=` bullet"));
