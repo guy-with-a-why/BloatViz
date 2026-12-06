@@ -25,10 +25,12 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked
 cargo deny --locked check
+cargo llvm-cov --workspace --locked --fail-under-lines 80
 ```
 
 - Never compile bloaty outside `just bloaty`. Unbounded parallel C++ builds freeze the host. The recipe caps jobs and memory with `BLOATY_JOBS` and `BLOATY_MEMORY`.
 - Tests don't need bloaty, but running the tool does. Pass an output path under `target/`, or the SVG lands in the current directory.
+- Coverage needs `rustup component add llvm-tools-preview` and `cargo install cargo-llvm-cov --locked`. Raise the line floor when coverage rises, never lower it. Add `--html` to see which lines miss.
 - `BV_ERROR=1` prints the full error chain.
 - After touching a workflow, run `actionlint` and `zizmor`.
 
