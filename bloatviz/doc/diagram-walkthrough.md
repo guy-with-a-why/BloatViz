@@ -105,7 +105,7 @@ $ ./out/bloatviz \
 
  ![](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-6.svg)
 
-and there we it, our final diagram! Of course there are plenty of other options for all the configuration switches, so feel free to experiment with what works best for you.
+and there we have it, our final diagram! Of course there are plenty of other options for all the configuration switches, so feel free to experiment with what works best for you.
 
 ## Additional Command Line Options
 

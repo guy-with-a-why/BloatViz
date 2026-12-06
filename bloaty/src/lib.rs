@@ -1,4 +1,4 @@
-//! Rust API to invoke bloaty and capture the ouptut
+//! Rust API to invoke bloaty and capture the output
 
 mod analyzer;
 pub mod data;

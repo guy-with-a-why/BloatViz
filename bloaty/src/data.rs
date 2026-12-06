@@ -26,7 +26,7 @@ pub enum DataError {
     NoSize,
 }
 
-/// Data prsed from Bloaty's output.
+/// Data parsed from Bloaty's output.
 ///
 /// You likely want to use the [`iter(..)`][Self::iter] method to iterate over the rows.
 #[derive(Debug, Clone)]
