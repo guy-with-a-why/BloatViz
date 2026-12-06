@@ -328,7 +328,7 @@ fn split_outside_angles<'s>(name: &'s str, separator: &str) -> Vec<&'s str> {
     while i < bytes.len() {
         if depth == 0
             && bytes[i..].starts_with(separator)
-            && bytes.get(i + separator.len()) != Some(&b'<')
+            && !opens_turbofish(&bytes[i + separator.len()..])
         {
             parts.push(&name[start..i]);
             i += separator.len();
@@ -340,6 +340,11 @@ fn split_outside_angles<'s>(name: &'s str, separator: &str) -> Vec<&'s str> {
     }
     parts.push(&name[start..]);
     parts
+}
+
+/// Whether `rest` opens generic arguments, as in `Vec::<u8>`, rather than an `<impl …>` segment.
+fn opens_turbofish(rest: &[u8]) -> bool {
+    rest.starts_with(b"<") && !rest.starts_with(b"<impl ")
 }
 
 fn angles_balance(name: &str) -> bool {
@@ -851,6 +856,24 @@ mod tests {
             ["a", "B::<c::D>", "new"]
         );
         assert_eq!(split("a::f::<>", &COLONS), ["a", "f::<>"]);
+    }
+
+    #[test]
+    fn impl_block_is_its_own_segment() {
+        assert_eq!(
+            split("a::b::<impl c::D for e::F>::g", &COLONS),
+            ["a", "b", "<impl c::D for e::F>", "g"]
+        );
+    }
+
+    #[test]
+    fn filter_matches_names_with_brackets() {
+        let items = [
+            ("a::<impl b::C for d::E>::f", 1, 1),
+            ("<a::B as c::D>::g", 2, 2),
+        ];
+        let tree = render(&generator(&items, &["a"], &[], &COLONS).unwrap());
+        assert_eq!(tree, "a 1/1\n  <impl b::C for d::E> 1/1\n    f 1/1 sym\n");
     }
 
     #[test]
