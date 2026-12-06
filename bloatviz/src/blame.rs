@@ -4,8 +4,8 @@
 //! path it finds in a checkout and records the commit behind each labelled line.
 
 use std::{
-    collections::{HashMap, hash_map::Entry},
-    path::{Path, PathBuf},
+    collections::{HashMap, HashSet, hash_map::Entry},
+    path::{Component, Path, PathBuf},
     process::Command,
 };
 
@@ -45,7 +45,7 @@ impl Blame {
     ///
     /// A relative path is taken from `repo`. An absolute one counts only if it lies under `repo`.
     /// Labels of other forms, line 0, and paths outside the checkout or untracked by git are
-    /// skipped.
+    /// skipped. Fails if `git ls-files`, or `git blame` on a tracked file, fails.
     pub fn load<'l>(
         repo: &Path,
         labels: impl IntoIterator<Item = &'l str>,
@@ -62,6 +62,11 @@ impl Blame {
         let root = repo
             .canonicalize()
             .map_err(|e| BlameError::Repo(repo.to_owned(), e))?;
+        let tracked = run_git(&root, &["ls-files", "-z"], None)?
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from)
+            .collect::<HashSet<_>>();
 
         let mut blame = Self::default();
         let mut ids = HashMap::new();
@@ -70,18 +75,17 @@ impl Blame {
             let Some((path, line)) = split_label(label) else {
                 continue;
             };
-            let Some(rel) = resolve(&root, path) else {
+            let Some(rel) = resolve(&root, path).filter(|rel| tracked.contains(rel)) else {
                 continue;
             };
             let lines = match files.entry(rel) {
                 Entry::Occupied(e) => e.into_mut(),
                 Entry::Vacant(e) => {
-                    let lines = blame_file(&root, e.key())?
-                        .map(|text| parse_porcelain(&text, &mut blame.commits, &mut ids));
-                    e.insert(lines)
+                    let text = run_git(&root, &["blame", "--porcelain"], Some(e.key()))?;
+                    e.insert(parse_porcelain(&text, &mut blame.commits, &mut ids))
                 }
             };
-            if let Some(&Some(commit)) = lines.as_ref().and_then(|l| l.get(line - 1)) {
+            if let Some(&Some(commit)) = lines.get(line - 1) {
                 blame.labels.insert(label.to_owned(), commit);
             }
         }
@@ -114,6 +118,14 @@ pub enum BlameError {
     /// The checkout's path couldn't be resolved.
     #[error("couldn't resolve '{}'", .0.display())]
     Repo(PathBuf, #[source] std::io::Error),
+    /// A git command failed.
+    #[error("`git {command}` failed: {stderr}")]
+    Failed {
+        /// The git subcommand and its arguments.
+        command: String,
+        /// What git wrote to stderr.
+        stderr: String,
+    },
 }
 
 fn split_label(label: &str) -> Option<(&str, usize)> {
@@ -125,26 +137,36 @@ fn split_label(label: &str) -> Option<(&str, usize)> {
 fn resolve(root: &Path, path: &str) -> Option<PathBuf> {
     let path = Path::new(path);
     let rel = if path.is_absolute() {
-        path.strip_prefix(root).ok()?.to_owned()
+        path.strip_prefix(root).ok()?
     } else {
-        path.to_owned()
+        path
     };
+    let rel = rel
+        .components()
+        .filter(|c| *c != Component::CurDir)
+        .collect::<PathBuf>();
     root.join(&rel).is_file().then_some(rel)
 }
 
-/// `git blame --porcelain` for one file, or `None` if git can't blame it.
-fn blame_file(root: &Path, rel: &Path) -> Result<Option<String>, BlameError> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["blame", "--porcelain", "--"])
-        .arg(rel)
-        .output()
-        .map_err(BlameError::Git)?;
-    Ok(out
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned()))
+/// Runs git in `root` on `path`, if given, and returns what it printed.
+fn run_git(root: &Path, args: &[&str], path: Option<&Path>) -> Result<String, BlameError> {
+    let mut git = Command::new("git");
+    git.arg("-C").arg(root).args(args);
+    if let Some(path) = path {
+        git.arg("--").arg(path);
+    }
+    let out = git.output().map_err(BlameError::Git)?;
+    if !out.status.success() {
+        let mut command = args.join(" ");
+        if let Some(path) = path {
+            command = format!("{command} {}", path.display());
+        }
+        return Err(BlameError::Failed {
+            command,
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        });
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// Each line's index into `commits`, by line number from 1, adding commits not yet in `ids`.
@@ -267,6 +289,10 @@ mod tests {
             resolve(root, inside.to_str().unwrap()),
             Some(PathBuf::from("Cargo.toml"))
         );
+        assert_eq!(
+            resolve(root, "./Cargo.toml"),
+            Some(PathBuf::from("Cargo.toml"))
+        );
         assert_eq!(resolve(root, "/etc/hostname"), None);
         assert_eq!(resolve(root, "no/such/file.rs"), None);
     }
@@ -331,6 +357,31 @@ mod tests {
         assert!(blame.get("a.rs:9").is_none());
         assert!(blame.get("untracked.rs:1").is_none());
         assert!(!blame.is_empty());
+    }
+
+    #[test]
+    fn a_failing_blame_is_an_error() {
+        let dir = std::env::temp_dir().join(format!("bloatviz-blame-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q"], "@0 +0000");
+        std::fs::write(dir.join("a.rs"), "one\n").unwrap();
+        git(&dir, &["add", "a.rs"], "@0 +0000");
+        git(&dir, &["commit", "-qm", "first"], "@100 +0000");
+        git(
+            &dir,
+            &["config", "blame.ignoreRevsFile", "missing"],
+            "@0 +0000",
+        );
+
+        let result = Blame::load(&dir, ["a.rs:1"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let Err(BlameError::Failed { command, stderr }) = result else {
+            panic!("expected a git failure, got {result:?}");
+        };
+        assert_eq!(command, "blame --porcelain a.rs");
+        assert!(stderr.contains("missing"), "{stderr}");
     }
 
     #[test]
