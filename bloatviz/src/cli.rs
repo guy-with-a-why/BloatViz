@@ -468,6 +468,7 @@ mod test {
             if let Some(value) = line
                 .strip_prefix("  * `")
                 .and_then(|rest| rest.split('`').next())
+                .filter(|value| !value.is_empty())
             {
                 values.insert(value);
                 if line.contains("**Default**") {
