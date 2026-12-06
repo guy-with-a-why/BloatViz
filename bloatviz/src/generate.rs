@@ -306,9 +306,59 @@ impl<'a> Generator<'a> {
 fn segments<'s, 'o: 's>(name: &'s str, split_on: &'o [String]) -> impl Iterator<Item = &'s str> {
     let mut parts = Box::new(std::iter::once(name)) as Box<dyn Iterator<Item = &str>>;
     for separator in split_on {
-        parts = Box::new(parts.flat_map(move |p| p.split(separator)));
+        parts = Box::new(parts.flat_map(move |p| split_outside_angles(p, separator)));
     }
     parts
+}
+
+/// Splits `name` on each `separator` that isn't inside `<…>` or right before generic arguments, as in `Vec::<u8>`.
+///
+/// A name whose brackets don't balance, such as C++'s `operator<`, splits on every `separator`.
+fn split_outside_angles<'s>(name: &'s str, separator: &str) -> Vec<&'s str> {
+    split_balanced(name, separator.as_bytes()).unwrap_or_else(|| name.split(separator).collect())
+}
+
+/// Splits as [`split_outside_angles`] does, or returns `None` for an empty `separator` or a name
+/// whose brackets don't balance.
+fn split_balanced<'s>(name: &'s str, separator: &[u8]) -> Option<Vec<&'s str>> {
+    if separator.is_empty() {
+        return None;
+    }
+    let bytes = name.as_bytes();
+    let mut parts = Vec::new();
+    let (mut depth, mut start, mut i) = (0, 0, 0);
+    while i < bytes.len() {
+        if depth == 0
+            && bytes[i..].starts_with(separator)
+            && !opens_turbofish(&bytes[i + separator.len()..])
+        {
+            parts.push(&name[start..i]);
+            i += separator.len();
+            start = i;
+            continue;
+        }
+        depth += angle_step(bytes, i);
+        if depth < 0 {
+            return None;
+        }
+        i += 1;
+    }
+    parts.push(&name[start..]);
+    (depth == 0).then_some(parts)
+}
+
+/// Whether `rest` opens generic arguments, as in `Vec::<u8>`, rather than an `<impl …>` segment.
+fn opens_turbofish(rest: &[u8]) -> bool {
+    rest.starts_with(b"<") && !rest.starts_with(b"<impl ")
+}
+
+/// How the byte at `i` changes the `<…>` depth. The `>` of `->` closes nothing.
+fn angle_step(bytes: &[u8], i: usize) -> isize {
+    match bytes[i] {
+        b'<' => 1,
+        b'>' if i == 0 || bytes[i - 1] != b'-' => -1,
+        _ => 0,
+    }
 }
 
 fn selects(filter: &str, name: &str, split_on: &[String]) -> bool {
@@ -535,6 +585,8 @@ pub enum TreeError {
 #[cfg(test)]
 mod tests {
     use std::{fmt::Write, sync::LazyLock};
+
+    use proptest::prelude::*;
 
     use super::*;
     use crate::style::{ColorBy, ColorTheme};
@@ -764,5 +816,101 @@ mod tests {
         let items = [("std", 1, 1), ("std::fmt", 2, 2)];
         let tree = render(&generator(&bloaty_items(&items), &["std"], &[], &[]).unwrap());
         assert_eq!(tree, "std 1/1 sym\n");
+    }
+
+    fn split<'a>(name: &'a str, split_on: &'a [String]) -> Vec<&'a str> {
+        segments(name, split_on).collect()
+    }
+
+    #[test]
+    fn trait_impl_gets_one_box() {
+        let items = [("<a::B as c::D>::f", 1, 1), ("<a::B as c::D>::g", 2, 2)];
+        let tree = render(&generator(&items, &[], &[], &COLONS).unwrap());
+        assert_eq!(tree, "<a::B as c::D> 3/3\n  f 1/1 sym\n  g 2/2 sym\n");
+    }
+
+    #[test]
+    fn nested_brackets_stay_whole() {
+        let name = "<<a::B<c::D>>::e as f::G>::h";
+        assert_eq!(split(name, &COLONS), ["<<a::B<c::D>>::e as f::G>", "h"]);
+    }
+
+    #[test]
+    fn an_arrow_closes_no_bracket() {
+        let name = "<fn() -> a::B as c::D>::e";
+        assert_eq!(split(name, &COLONS), ["<fn() -> a::B as c::D>", "e"]);
+    }
+
+    #[test]
+    fn every_separator_keeps_brackets_whole() {
+        let split_on = strings(&["::", "."]);
+        assert_eq!(
+            split("a.b<c.d as e::F>::g", &split_on),
+            ["a", "b<c.d as e::F>", "g"]
+        );
+    }
+
+    #[test]
+    fn turbofish_stays_on_its_segment() {
+        assert_eq!(
+            split("a::B::<c::D>::new", &COLONS),
+            ["a", "B::<c::D>", "new"]
+        );
+        assert_eq!(split("a::f::<>", &COLONS), ["a", "f::<>"]);
+    }
+
+    #[test]
+    fn impl_block_is_its_own_segment() {
+        assert_eq!(
+            split("a::b::<impl c::D for e::F>::g", &COLONS),
+            ["a", "b", "<impl c::D for e::F>", "g"]
+        );
+    }
+
+    #[test]
+    fn filter_matches_names_with_brackets() {
+        let items = [
+            ("a::<impl b::C for d::E>::f", 1, 1),
+            ("<a::B as c::D>::g", 2, 2),
+        ];
+        let tree = render(&generator(&items, &["a"], &[], &COLONS).unwrap());
+        assert_eq!(tree, "a 1/1\n  <impl b::C for d::E> 1/1\n    f 1/1 sym\n");
+    }
+
+    #[test]
+    fn empty_separator_splits_like_str_split() {
+        let split_on = strings(&[""]);
+        assert_eq!(split("a::b", &split_on), ["", "a", ":", ":", "b", ""]);
+    }
+
+    proptest! {
+        #[test]
+        fn segments_are_in_order_slices_of_the_name(
+            name in "[ab:<>\\- é]{0,24}",
+            separator in prop::sample::select(vec!["::", ":", "a", "<", "-", ""]),
+        ) {
+            let split_on = strings(&[separator]);
+            let parts = split(&name, &split_on);
+            prop_assert_eq!(parts.join(separator), name.as_str());
+            let mut end = 0;
+            for part in parts {
+                let start = part.as_ptr() as usize - name.as_ptr() as usize;
+                prop_assert!(start >= end);
+                prop_assert_eq!(&name[start..start + part.len()], part);
+                end = start + part.len();
+            }
+        }
+    }
+
+    #[test]
+    fn unbalanced_names_split_on_every_separator() {
+        assert_eq!(
+            split("a::operator<(b::C)", &COLONS),
+            ["a", "operator<(b", "C)"]
+        );
+        assert_eq!(
+            split("a::operator>(b::C)", &COLONS),
+            ["a", "operator>(b", "C)"]
+        );
     }
 }
