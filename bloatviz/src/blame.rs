@@ -50,7 +50,7 @@ impl Blame {
         repo: &Path,
         labels: impl IntoIterator<Item = &'l str>,
     ) -> Result<Self, BlameError> {
-        let inside = Command::new("git")
+        let inside = git()
             .arg("-C")
             .arg(repo)
             .args(["rev-parse", "--is-inside-work-tree"])
@@ -165,14 +165,24 @@ fn resolve(root: &Path, path: &str) -> Option<PathBuf> {
     root.join(&rel).is_file().then_some(rel)
 }
 
+/// The `git` command. Tests run it without the user's and the system's config.
+fn git() -> Command {
+    let mut git = Command::new("git");
+    if cfg!(test) {
+        git.env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1");
+    }
+    git
+}
+
 /// Runs git in `root` on `path`, if given, and returns what it printed.
 fn run_git(root: &Path, args: &[&str], path: Option<&Path>) -> Result<String, BlameError> {
-    let mut git = Command::new("git");
-    git.arg("-C").arg(root).args(args);
+    let mut command = git();
+    command.arg("-C").arg(root).args(args);
     if let Some(path) = path {
-        git.arg("--").arg(path);
+        command.arg("--").arg(path);
     }
-    let out = git.output().map_err(BlameError::Git)?;
+    let out = command.output().map_err(BlameError::Git)?;
     if !out.status.success() {
         let mut command = args.join(" ");
         if let Some(path) = path {
@@ -322,46 +332,62 @@ mod tests {
         assert_eq!(date(1_733_443_200 + 86_399), "2024-12-06");
     }
 
-    fn git(dir: &Path, args: &[&str], time: &str) {
-        let ok = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
-            .args(args)
-            .env("GIT_AUTHOR_DATE", time)
-            .env("GIT_COMMITTER_DATE", time)
-            .output()
-            .unwrap()
-            .status
-            .success();
-        assert!(ok, "git {args:?} failed");
+    /// A git repository in a temporary directory, removed when dropped.
+    struct Repo(PathBuf);
+
+    impl Repo {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("bloatviz-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let repo = Self(dir);
+            repo.git(&["init", "-q"], "@0 +0000");
+            repo
+        }
+
+        fn git(&self, args: &[&str], time: &str) {
+            let ok = git()
+                .arg("-C")
+                .arg(&self.0)
+                .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+                .args(args)
+                .env("GIT_AUTHOR_DATE", time)
+                .env("GIT_COMMITTER_DATE", time)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {args:?} failed");
+        }
+
+        fn commit(&self, file: &str, contents: &str, message: &str, time: &str) {
+            std::fs::write(self.0.join(file), contents).unwrap();
+            self.git(&["add", file], time);
+            self.git(&["commit", "-qm", message], time);
+        }
+    }
+
+    impl Drop for Repo {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 
     #[test]
     fn blames_tracked_lines_in_a_checkout() {
-        let dir = std::env::temp_dir().join(format!("bloatviz-blame-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        git(&dir, &["init", "-q"], "@0 +0000");
-        std::fs::write(dir.join("a.rs"), "one\ntwo\n").unwrap();
-        git(&dir, &["add", "a.rs"], "@0 +0000");
-        git(&dir, &["commit", "-qm", "first"], "@100 +0000");
-        std::fs::write(dir.join("a.rs"), "one\nTWO\n").unwrap();
-        git(&dir, &["commit", "-qam", "second"], "@86500 +0000");
-        std::fs::write(dir.join("untracked.rs"), "x\n").unwrap();
+        let repo = Repo::new("blame");
+        repo.commit("a.rs", "one\ntwo\n", "first", "@100 +0000");
+        repo.commit("a.rs", "one\nTWO\n", "second", "@86500 +0000");
+        std::fs::write(repo.0.join("untracked.rs"), "x\n").unwrap();
 
-        let blame = Blame::load(
-            &dir,
-            [
-                "a.rs:1",
-                "a.rs:2",
-                "a.rs:9",
-                "untracked.rs:1",
-                "[section .text]",
-            ],
-        )
-        .unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
+        let labels = [
+            "a.rs:1",
+            "a.rs:2",
+            "a.rs:9",
+            "untracked.rs:1",
+            "[section .text]",
+        ];
+        let blame = Blame::load(&repo.0, labels).unwrap();
 
         assert_eq!(blame.get("a.rs:1").unwrap().summary, "first");
         assert!(
@@ -378,22 +404,11 @@ mod tests {
 
     #[test]
     fn a_failing_blame_is_an_error() {
-        let dir = std::env::temp_dir().join(format!("bloatviz-blame-fail-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        git(&dir, &["init", "-q"], "@0 +0000");
-        std::fs::write(dir.join("a.rs"), "one\n").unwrap();
-        git(&dir, &["add", "a.rs"], "@0 +0000");
-        git(&dir, &["commit", "-qm", "first"], "@100 +0000");
-        git(
-            &dir,
-            &["config", "blame.ignoreRevsFile", "missing"],
-            "@0 +0000",
-        );
+        let repo = Repo::new("blame-fail");
+        repo.commit("a.rs", "one\n", "first", "@100 +0000");
+        repo.git(&["config", "blame.ignoreRevsFile", "missing"], "@0 +0000");
 
-        let result = Blame::load(&dir, ["a.rs:1"]);
-        std::fs::remove_dir_all(&dir).unwrap();
-
+        let result = Blame::load(&repo.0, ["a.rs:1"]);
         let Err(BlameError::Failed { command, stderr }) = result else {
             panic!("expected a git failure, got {result:?}");
         };
