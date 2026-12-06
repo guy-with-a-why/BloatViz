@@ -460,7 +460,10 @@ pub(super) fn split_on_help() -> StaticDoc {
             Style::Text,
         ),
         ("<…>", Style::Literal),
-        (" or right before one doesn't split, so ", Style::Text),
+        (
+            " or right before generic arguments doesn't split, so ",
+            Style::Text,
+        ),
         ("<Vec::<u8> as Debug>::fmt", Style::Literal),
         (" splits on ", Style::Text),
         ("::", Style::Metavar),
@@ -469,7 +472,12 @@ pub(super) fn split_on_help() -> StaticDoc {
         (" and ", Style::Text),
         ("fmt", Style::Literal),
         (
-            ".\n\n \n\nBest choices for this option will depend on the ",
+            ". A name whose brackets don't balance, such as ",
+            Style::Text,
+        ),
+        ("operator<", Style::Literal),
+        (
+            ", splits on every separator.\n\n \n\nBest choices for this option will depend on the ",
             Style::Text,
         ),
         ("language", Style::Emphasis),
