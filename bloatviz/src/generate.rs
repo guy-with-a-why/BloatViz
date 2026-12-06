@@ -825,7 +825,7 @@ mod tests {
     #[test]
     fn trait_impl_gets_one_box() {
         let items = [("<a::B as c::D>::f", 1, 1), ("<a::B as c::D>::g", 2, 2)];
-        let tree = render(&generator(&items, &[], &[], &COLONS).unwrap());
+        let tree = render(&generator(&bloaty_items(&items), &[], &[], &COLONS).unwrap());
         assert_eq!(tree, "<a::B as c::D> 3/3\n  f 1/1 sym\n  g 2/2 sym\n");
     }
 
@@ -873,7 +873,7 @@ mod tests {
             ("a::<impl b::C for d::E>::f", 1, 1),
             ("<a::B as c::D>::g", 2, 2),
         ];
-        let tree = render(&generator(&items, &["a"], &[], &COLONS).unwrap());
+        let tree = render(&generator(&bloaty_items(&items), &["a"], &[], &COLONS).unwrap());
         assert_eq!(tree, "a 1/1\n  <impl b::C for d::E> 1/1\n    f 1/1 sym\n");
     }
 
