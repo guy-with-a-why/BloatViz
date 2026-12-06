@@ -6,8 +6,9 @@ use suggest::Suggest;
 use tap::Conv;
 
 use crate::{
+    blame::Blame,
     generate::{PathSegment, SizeInfo, SizedPathSegment},
-    style::{ColorBy, ColorTheme},
+    style::{ColorBy, ColorTheme, SizeBy},
     tree::{Arena, Node},
 };
 
@@ -77,16 +78,22 @@ impl Colorizer {
     }
 
     /// Returns a CSS color representation for the data.
+    ///
+    /// A node with no value is grey.
     #[must_use]
     pub fn color_node(&self, data: ColorData) -> String {
+        let Some(value) = data.0.value() else {
+            return UNKNOWN.to_owned();
+        };
         match self.theme {
             ColorTheme::Huebow => {
-                format!("hsl({} 60% 60%)", data.0.value() * 360.)
+                format!("hsl({} 60% 60%)", value * 360.)
             }
             ColorTheme::Colorous(other) => {
                 let c = match data.0.reversed(self.reversed) {
                     InnerColorData::Rational { num, denom } => other.eval_rational(num, denom),
                     InnerColorData::Real(f) => other.eval_continuous(f),
+                    InnerColorData::Unknown => return UNKNOWN.to_owned(),
                 };
                 format!("rgb({} {} {})", c.r, c.g, c.b)
             }
@@ -96,6 +103,8 @@ impl Colorizer {
     pub(super) fn paint_tree<'t, S>(
         self,
         tree: Arena<&'t SizedPathSegment<()>, S>,
+        blame: Option<&Blame>,
+        size_by: SizeBy,
     ) -> Arena<SizedPathSegment<'t, ColorData>, S> {
         let mut tree = match self.method {
             ColorBy::Random => {
@@ -215,30 +224,61 @@ impl Colorizer {
                     })
                 })
             }
+            ColorBy::Age => {
+                let ages = tree
+                    .iter()
+                    .map(|node| {
+                        let (sum, weight) = tree
+                            .descendants(node.id())
+                            .filter_map(|n| {
+                                let commit = blame?.get(n.data().full())?;
+                                Some((commit.time as f64, size_by.own(n.data()) as f64))
+                            })
+                            .fold((0., 0.), |(sum, weight), (time, w)| {
+                                (sum + time * w, weight + w)
+                            });
+                        (node.id(), (weight > 0.).then(|| sum / weight))
+                    })
+                    .collect::<HashMap<_, _>>();
+                let known = || ages.values().flatten().copied();
+                let oldest = known().min_by(f64::total_cmp).unwrap_or_default();
+                let span = known().max_by(f64::total_cmp).unwrap_or_default() - oldest;
+                tree.map(|id, p| {
+                    let age = ages.get(&id).copied().flatten();
+                    p.clone().map_size(|_, _| {
+                        ColorData(age.map_or(InnerColorData::Unknown, |a| {
+                            InnerColorData::Real(if span > 0. { (a - oldest) / span } else { 0.5 })
+                        }))
+                    })
+                })
+            }
         };
 
         // Colormap - rescale/normalize color range
         let mut all_cols = tree
             .iter_mut()
-            .map(|i| i.data_mut().other_mut())
-            .map(|(_, col)| col)
+            .map(|i| &mut i.data_mut().other_mut().1)
+            .filter_map(|col| {
+                let value = col.0.value()?;
+                Some((col, value))
+            })
             .collect::<Vec<_>>();
 
-        if let Some(min) = all_cols.iter().map(|c| c.0.value()).min_by(f64::total_cmp) {
+        if let Some(min) = all_cols.iter().map(|c| c.1).min_by(f64::total_cmp) {
             let max = all_cols
                 .iter()
-                .map(|c| c.0.value())
+                .map(|c| c.1)
                 .max_by(f64::total_cmp)
                 .expect("iterator is non-empty");
             if matches!(
                 self.map,
                 ColorMap::Rescale | ColorMap::Square | ColorMap::Sqrt
             ) {
-                if max == 1. && min == 0. { /* Already rescaled */ }
                 let diff = max - min;
                 if diff != 0. {
-                    for col in &mut all_cols {
-                        col.0 = InnerColorData::Real((col.0.value() - min) / diff);
+                    for (col, value) in &mut all_cols {
+                        *value = (*value - min) / diff;
+                        col.0 = InnerColorData::Real(*value);
                     }
                 }
             }
@@ -246,9 +286,9 @@ impl Colorizer {
                 ColorMap::None => { /* Do nothing! */ }
                 ColorMap::Rescale => { /* Handled above */ }
                 ColorMap::Uniform => {
-                    all_cols.sort_unstable_by(|a, b| f64::total_cmp(&a.0.value(), &b.0.value()));
+                    all_cols.sort_unstable_by(|a, b| f64::total_cmp(&a.1, &b.1));
                     let len = all_cols.len();
-                    for (i, col) in all_cols.into_iter().enumerate() {
+                    for (i, (col, _)) in all_cols.into_iter().enumerate() {
                         col.0 = InnerColorData::Rational {
                             num: i,
                             denom: len - 1,
@@ -256,13 +296,13 @@ impl Colorizer {
                     }
                 }
                 ColorMap::Square => {
-                    for col in all_cols {
-                        col.0 = InnerColorData::Real(col.0.value().powi(2));
+                    for (col, value) in all_cols {
+                        col.0 = InnerColorData::Real(value.powi(2));
                     }
                 }
                 ColorMap::Sqrt => {
-                    for col in all_cols {
-                        col.0 = InnerColorData::Real(col.0.value().sqrt());
+                    for (col, value) in all_cols {
+                        col.0 = InnerColorData::Real(value.sqrt());
                     }
                 }
             }
@@ -281,19 +321,23 @@ pub struct ColorData(InnerColorData);
 enum InnerColorData {
     Rational { num: usize, denom: usize },
     Real(f64),
+    Unknown,
 }
 
+const UNKNOWN: &str = "rgb(200 200 200)";
+
 impl InnerColorData {
-    fn value(&self) -> f64 {
+    fn value(&self) -> Option<f64> {
         match *self {
             Self::Rational { num, denom } => {
                 if denom == 0 {
                     assert_eq!(num, 0);
-                    return 0.;
+                    return Some(0.);
                 }
-                num as f64 / denom as f64
+                Some(num as f64 / denom as f64)
             }
-            Self::Real(f) => f,
+            Self::Real(f) => Some(f),
+            Self::Unknown => None,
         }
     }
 
@@ -307,6 +351,7 @@ impl InnerColorData {
                 denom,
             },
             Self::Real(f) => Self::Real(1. - f),
+            Self::Unknown => Self::Unknown,
         }
     }
 }
@@ -315,7 +360,6 @@ impl InnerColorData {
 mod tests {
     use super::*;
     use crate::generate::{BloatyItem, Generator};
-    use crate::style::SizeBy;
 
     /// Paints the tree built from `names` split on `::` and returns each node's value in insertion order, root first.
     fn values(names: &[&str], by: ColorBy, map: ColorMap) -> Vec<f64> {
@@ -331,10 +375,10 @@ mod tests {
         let colorizer = Colorizer::new(ColorTheme::Huebow, map, by);
         let generator =
             Generator::new(&items, vec![], vec![], &split, colorizer, SizeBy::Vmsize).unwrap();
-        let painted = colorizer.paint_tree(generator.tree.as_ref());
+        let painted = colorizer.paint_tree(generator.tree.as_ref(), None, SizeBy::Vmsize);
         painted
             .iter()
-            .map(|n| n.data().other().1.0.value())
+            .map(|n| n.data().other().1.0.value().unwrap())
             .collect()
     }
 
@@ -393,6 +437,101 @@ mod tests {
     fn uniform_puts_a_lone_node_at_zero() {
         let got = values(&[], ColorBy::Depth, ColorMap::Uniform);
         assert_close(&got, &[0.]);
+    }
+
+    /// Paints `(name, size)` items by age and returns each node's value in insertion order, root first.
+    fn ages(items: &[(&str, usize)], blame: &Blame, map: ColorMap) -> Vec<Option<f64>> {
+        let items = items
+            .iter()
+            .map(|&(name, size)| (name, size, size))
+            .collect::<Vec<_>>();
+        ages_by(&items, blame, map, SizeBy::Vmsize)
+    }
+
+    /// As [`ages`], with `(name, vmsize, filesize)` items, weighted by `size_by`.
+    fn ages_by(
+        items: &[(&str, usize, usize)],
+        blame: &Blame,
+        map: ColorMap,
+        size_by: SizeBy,
+    ) -> Vec<Option<f64>> {
+        let split = vec!["::".to_owned()];
+        let items = items
+            .iter()
+            .map(|&(name, vmsize, filesize)| BloatyItem {
+                name: name.into(),
+                vmsize,
+                filesize,
+            })
+            .collect::<Vec<_>>();
+        let colorizer = Colorizer::new(ColorTheme::Huebow, map, ColorBy::Age);
+        let generator = Generator::new(&items, vec![], vec![], &split, colorizer, size_by).unwrap();
+        let painted = colorizer.paint_tree(generator.tree.as_ref(), Some(blame), size_by);
+        painted
+            .iter()
+            .map(|n| n.data().other().1.0.value())
+            .collect()
+    }
+
+    #[test]
+    fn age_is_the_size_weighted_mean_and_untracked_nodes_have_none() {
+        let blame = Blame::from_times(&[("a::x", 0), ("a::y", 400)]);
+        for map in [ColorMap::None, ColorMap::Rescale] {
+            let got = ages(&[("a::x", 3), ("a::y", 1), ("b::z", 1)], &blame, map);
+            assert_eq!(
+                got,
+                [Some(0.25), Some(0.25), Some(0.), Some(1.), None, None],
+                "{map:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn age_weights_lines_by_the_layout_size() {
+        let blame = Blame::from_times(&[("a::x", 0), ("a::y", 400)]);
+        let items = [("a::x", 3, 1), ("a::y", 1, 3)];
+        let by_vm = ages_by(&items, &blame, ColorMap::None, SizeBy::Vmsize);
+        let by_file = ages_by(&items, &blame, ColorMap::None, SizeBy::Filesize);
+        assert_eq!(by_vm[1], Some(0.25));
+        assert_eq!(by_file[1], Some(0.75));
+    }
+
+    #[test]
+    fn one_commit_time_sits_mid_scale() {
+        let blame = Blame::from_times(&[("a::x", 100), ("a::y", 100)]);
+        let got = ages(&[("a::x", 1), ("a::y", 1)], &blame, ColorMap::None);
+        assert!(got.iter().all(|v| *v == Some(0.5)), "{got:?}");
+    }
+
+    #[test]
+    fn unknown_data_is_grey_in_every_theme() {
+        let colorizer = Colorizer::new(
+            ColorTheme::Colorous(crate::style::ColorousGradient::Viridis),
+            ColorMap::None,
+            ColorBy::Age,
+        )
+        .reverse(true);
+        assert_eq!(
+            colorizer.color_node(ColorData(InnerColorData::Unknown)),
+            UNKNOWN
+        );
+    }
+
+    #[test]
+    fn age_without_blame_leaves_every_node_unknown() {
+        let colorizer = Colorizer::new(ColorTheme::Huebow, ColorMap::Uniform, ColorBy::Age);
+        let split = vec!["::".to_owned()];
+        let items = vec![BloatyItem {
+            name: "a".into(),
+            vmsize: 1,
+            filesize: 1,
+        }];
+        let generator =
+            Generator::new(&items, vec![], vec![], &split, colorizer, SizeBy::Vmsize).unwrap();
+        let painted = colorizer.paint_tree(generator.tree.as_ref(), None, SizeBy::Vmsize);
+        for node in painted.iter() {
+            assert_eq!(colorizer.color_node(node.data().other().1), UNKNOWN);
+        }
     }
 
     #[test]

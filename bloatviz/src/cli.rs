@@ -13,6 +13,7 @@ use tap::Tap;
 use thiserror::Error;
 
 use crate::{
+    blame::{Blame, BlameError},
     extract::ExtractError,
     generate::{Colorizer, TreeError},
 };
@@ -44,6 +45,7 @@ struct StyleArgs {
     theme_info: Option<(crate::style::ColorTheme, bool)>,
     map_colors: crate::generate::ColorMap,
     color_by: crate::style::ColorBy,
+    repo: Option<PathBuf>,
     include_name: IncludeName,
 }
 
@@ -172,12 +174,17 @@ fn style_args() -> impl Parser<StyleArgs> {
         .help(arg_help::color_by_help())
         .argument("METHOD")
         .fallback(ColorBy::Random);
+    let repo = long("repo")
+        .help("The git checkout the binary was built from, for `--color-by age`")
+        .argument("DIR")
+        .optional();
 
     construct! {
         StyleArgs {
             theme_info,
             map_colors,
             color_by,
+            repo,
             include_name()
         }
     }
@@ -287,6 +294,13 @@ impl Args {
         if !self.binary.is_file() {
             return Err(CliError::TargetNotFile);
         }
+        let by_age = self.style_args.color_by == crate::style::ColorBy::Age;
+        if by_age && self.bloaty_args.source != bloatviz_bloaty::InfoSource::Inlines {
+            return Err(CliError::AgeNeedsInlines);
+        }
+        if !by_age && self.style_args.repo.is_some() {
+            return Err(CliError::RepoNeedsAge);
+        }
         let extractor = crate::extract::Extractor::new(
             self.bloaty_args.bloaty_path.as_deref(),
             &self.binary,
@@ -316,6 +330,17 @@ impl Args {
 
         let items = extractor.parse(&data)?;
 
+        let blame = if by_age {
+            let repo = self.style_args.repo.unwrap_or_else(|| PathBuf::from("."));
+            let blame = Blame::load(&repo, items.iter().map(|i| &*i.name))?;
+            if blame.is_empty() {
+                return Err(CliError::NothingBlamed(repo));
+            }
+            Some(blame)
+        } else {
+            None
+        };
+
         let out_path = self.out_path.unwrap_or_else(|| {
             let name = crate::util::bare_name(&self.binary).unwrap_or("bv-out");
             format!("{name}.svg").into()
@@ -336,10 +361,12 @@ impl Args {
             IncludeName::Override { name } => Some(name),
         };
 
-        let theme = self
-            .style_args
-            .theme_info
-            .map_or(crate::style::ColorTheme::DEFAULT, |t| t.0);
+        let default_theme = if by_age {
+            crate::style::ColorTheme::Colorous(crate::style::ColorousGradient::Viridis)
+        } else {
+            crate::style::ColorTheme::DEFAULT
+        };
+        let theme = self.style_args.theme_info.map_or(default_theme, |t| t.0);
         let reversed = self.style_args.theme_info.is_some_and(|t| t.1);
         let color = Colorizer::new(theme, self.style_args.map_colors, self.style_args.color_by)
             .reverse(reversed);
@@ -355,6 +382,11 @@ impl Args {
         .tap_mut(|g| {
             if let Some(ref name) = name {
                 g.set_name(name);
+            }
+        })
+        .tap_mut(|g| {
+            if let Some(ref blame) = blame {
+                g.set_blame(blame);
             }
         })
         .tap_mut(|g| g.set_max_depth(self.namespace_args.max_depth))
@@ -386,6 +418,21 @@ pub enum CliError {
     /// Failed to save output.
     #[error("could not save SVG: {}", .0)]
     SaveError(#[source] std::io::Error),
+    /// `--color-by age` was given without `-d inlines`.
+    #[error("`--color-by age` needs `-d inlines`")]
+    AgeNeedsInlines,
+    /// `--repo` was given without `--color-by age`.
+    #[error("`--repo` only applies to `--color-by age`")]
+    RepoNeedsAge,
+    /// `git blame` couldn't be run.
+    #[error(transparent)]
+    BlameError(#[from] BlameError),
+    /// No `path:line` from Bloaty matched a file tracked in the checkout.
+    #[error(
+        "no source line matched a tracked file under '{}'\nhelp: pass the checkout the binary was built from with --repo, and build it with debug info",
+        .0.display()
+    )]
+    NothingBlamed(PathBuf),
     /// Bloaty failed, and we don't know why.
     #[error("bloaty failed in an unknown way")]
     GenericFailure {
@@ -403,5 +450,21 @@ mod test {
     #[test]
     fn check_parser_invariants() {
         args().check_invariants(false)
+    }
+
+    #[test]
+    fn age_needs_the_inlines_source() {
+        let binary = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let err = Args::parse_from(&["-c", "age", binary]).run().unwrap_err();
+        assert!(matches!(err, CliError::AgeNeedsInlines));
+    }
+
+    #[test]
+    fn repo_needs_age() {
+        let binary = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let err = Args::parse_from(&["--repo", ".", binary])
+            .run()
+            .unwrap_err();
+        assert!(matches!(err, CliError::RepoNeedsAge));
     }
 }

@@ -144,6 +144,8 @@ function g_to_text(e) {
 }
 function g_to_nametype(e) {
     var text = e.attributes["x-nametype"].value;
+    var blame = e.attributes["x-sv-blame"];
+    if (blame) text += "    " + blame.value;
     return (text)
 }
 function g_to_size(e) {
