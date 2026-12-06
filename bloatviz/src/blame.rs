@@ -105,6 +105,23 @@ impl Blame {
     }
 }
 
+#[cfg(test)]
+impl Blame {
+    /// Blames each label on its own commit, made at the given time.
+    pub(crate) fn from_times(labels: &[(&str, i64)]) -> Self {
+        let mut blame = Self::default();
+        for &(label, time) in labels {
+            blame.labels.insert(label.to_owned(), blame.commits.len());
+            blame.commits.push(Commit {
+                time,
+                id: format!("{:07}", blame.commits.len()),
+                summary: label.to_owned(),
+            });
+        }
+        blame
+    }
+}
+
 /// `git blame` couldn't be run on the checkout.
 #[derive(Debug, Error)]
 #[non_exhaustive]

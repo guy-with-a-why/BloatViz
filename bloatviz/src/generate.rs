@@ -12,6 +12,7 @@ use tap::Pipe;
 use thiserror::Error;
 
 use crate::{
+    blame::Blame,
     style::SizeBy,
     tree::{
         Arena, Frozen, Node, NodeId,
@@ -40,6 +41,7 @@ pub struct Generator<'a> {
     name: Option<&'a str>,
     max_depth: Option<usize>,
     size_by: SizeBy,
+    blame: Option<&'a Blame>,
 }
 
 impl<'a> Generator<'a> {
@@ -110,12 +112,18 @@ impl<'a> Generator<'a> {
             name: None,
             max_depth: None,
             size_by,
+            blame: None,
         })
     }
 
     /// Sets the name that will appear at the top of the generated SVG.
     pub fn set_name(&mut self, name: &'a str) {
         self.name = Some(name);
+    }
+
+    /// Sets the commits behind each `path:line` name, for colouring by age and for each box's details.
+    pub fn set_blame(&mut self, blame: &'a Blame) {
+        self.blame = Some(blame);
     }
 
     /// Do not perform layout or generate shapes for symbols deeper than this.
@@ -180,7 +188,7 @@ impl<'a> Generator<'a> {
         }
 
         let tree = self.tree.as_ref();
-        let tree = self.color.paint_tree(tree);
+        let tree = self.color.paint_tree(tree, self.blame, self.size_by);
 
         let bounds = Rectangle::from_points(0., 0., 1180., 900.);
         let items = {
@@ -221,6 +229,12 @@ impl<'a> Generator<'a> {
                         rect
                     }
                 })
+                .pipe(
+                    |group| match self.blame.and_then(|b| b.get(item.other().0.full())) {
+                        Some(commit) => group.set("x-sv-blame", commit.describe()),
+                        None => group,
+                    },
+                )
                 .add(Title::new("").add(Text::new(item.other().0.full())))
                 .add(
                     SVGRectangle::new()
@@ -370,6 +384,16 @@ fn selects(filter: &str, name: &str, split_on: &[String]) -> bool {
 }
 
 impl SizeBy {
+    /// The node's own size, without its children.
+    pub(crate) fn own<T>(self, path: &SizedPathSegment<T>) -> usize {
+        let own = path.own_size();
+        match self {
+            Self::Vmsize => own.vmsize,
+            Self::Filesize => own.filesize,
+            Self::Totalsize => own.vmsize + own.filesize,
+        }
+    }
+
     fn size<T>(self, path: &SizedPathSegment<T>) -> usize {
         let total = path.total_size();
         match self {

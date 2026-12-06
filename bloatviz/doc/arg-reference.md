@@ -63,6 +63,8 @@ In addition the following environment variables can be used by the program:
   * `vmsize` — Total VM size of the node and all its children
   * `filesize` — Total filesize of the node and all its children
   * `totalsize` — Total (VM + file) size of the node and all it's children
+  * `age` — When git last changed the source lines behind the node's bytes, weighted by size. Needs `-d inlines` and a binary with debug info. Grey nodes have no tracked lines. Without `--theme`, uses `viridis`: dark is old, yellow is new. Hovering a box names the commit behind it
+* `--repo=DIR` — The git checkout the binary was built from, for `--color-by age` (**Default**: the current directory)
 * `--no-name` — Do not include the diagram name
 * `--auto-name` — Automatically include a name based on the target binary (**Default**)
 * `--name=NAME` — Set a custom name value
