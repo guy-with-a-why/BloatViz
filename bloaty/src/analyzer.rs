@@ -339,3 +339,94 @@ impl Domain {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(args: &Args) -> Vec<String> {
+        args.as_args()
+            .into_iter()
+            .map(|a| a.into_string().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn bare_args_are_the_binary() {
+        assert_eq!(strings(&Args::new("app".into())), ["app"]);
+    }
+
+    #[test]
+    fn tsv_of_every_row_with_a_debug_file() {
+        let mut args = Args::new("app".into());
+        args.no_limit()
+            .with_source(InfoSource::ShortSymbols)
+            .with_debug_file("app.debug".into())
+            .tsv();
+        assert_eq!(
+            strings(&args),
+            [
+                "app",
+                "--tsv",
+                "--debug-file",
+                "app.debug",
+                "-n",
+                "0",
+                "-d",
+                "shortsymbols"
+            ]
+        );
+    }
+
+    #[test]
+    fn sources_join_with_commas() {
+        let mut args = Args::new("app".into());
+        args.with_source(InfoSource::Sections)
+            .with_source(InfoSource::Symbols);
+        assert_eq!(strings(&args), ["app", "-d", "sections,symbols"]);
+    }
+
+    #[test]
+    fn every_option_in_order() {
+        let mut args = Args::new("app".into());
+        args.csv()
+            .with_config_file("a.bloaty".into())
+            .with_config_file("b.bloaty".into())
+            .with_demangle(Demangle::Full)
+            .with_debug_file("app.debug".into())
+            .with_limit(5)
+            .with_sort(Domain::Vm)
+            .with_wide()
+            .with_source(InfoSource::CompileUnits)
+            .with_filter("^std".into())
+            .with_diff_file("old".into())
+            .with_diff_file("older".into());
+        assert_eq!(
+            strings(&args),
+            [
+                "app",
+                "--csv",
+                "-c",
+                "a.bloaty",
+                "-c",
+                "b.bloaty",
+                "--demangle",
+                "full",
+                "--debug-file",
+                "app.debug",
+                "-n",
+                "5",
+                "-s",
+                "vm",
+                "-w",
+                "-d",
+                "compileunits",
+                "--source-filter",
+                "^std",
+                "--",
+                "old",
+                "older"
+            ]
+        );
+    }
+}

@@ -173,3 +173,69 @@ enum HeaderItem {
     Filesize,
     Vmsize,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(tsv: &str) -> Result<Data, DataError> {
+        Data::parse(tsv.lines().map(|l| l.split('\t').collect()))
+    }
+
+    #[test]
+    fn rows_carry_names_and_sizes() {
+        let data =
+            parse("symbols\tvmsize\tfilesize\nmain\t10\t20\n[section .bss]\t64\t0\n").unwrap();
+        let rows = data.iter().collect::<Vec<_>>();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get(InfoSource::Symbols), Some("main"));
+        assert_eq!(rows[0].size(), SizeInfo { file: 20, vm: 10 });
+        assert_eq!(rows[1].get(InfoSource::Symbols), Some("[section .bss]"));
+        assert_eq!(rows[1].size(), SizeInfo { file: 0, vm: 64 });
+    }
+
+    #[test]
+    fn columns_follow_the_header_order() {
+        let data = parse("filesize\tsections\tsymbols\tvmsize\n20\t.text\tmain\t10\n").unwrap();
+        let row = data.iter().next().unwrap();
+        assert_eq!(row.get(InfoSource::Sections), Some(".text"));
+        assert_eq!(row.get(InfoSource::Symbols), Some("main"));
+        assert_eq!(row.get(InfoSource::CompileUnits), None);
+        assert_eq!(row.size(), SizeInfo { file: 20, vm: 10 });
+    }
+
+    #[test]
+    fn header_alone_gives_no_rows() {
+        let data = parse("symbols\tvmsize\tfilesize\n").unwrap();
+        assert_eq!(data.iter().count(), 0);
+    }
+
+    #[test]
+    fn empty_output_has_no_header() {
+        assert!(matches!(parse(""), Err(DataError::NoHeader)));
+    }
+
+    #[test]
+    fn unknown_header_is_named() {
+        let err = parse("symbols\tbogus\tfilesize\n").unwrap_err();
+        assert!(matches!(err, DataError::UnknownHeader(ref h) if h == "bogus"));
+    }
+
+    #[test]
+    fn short_row_is_rejected() {
+        let err = parse("symbols\tvmsize\tfilesize\nmain\t10\n").unwrap_err();
+        assert!(matches!(err, DataError::MismatchedLength(3, 2)));
+    }
+
+    #[test]
+    fn negative_size_is_rejected() {
+        let err = parse("symbols\tvmsize\tfilesize\nmain\t-1\t20\n").unwrap_err();
+        assert!(matches!(err, DataError::InvalidSize(ref s, _) if s == "-1"));
+    }
+
+    #[test]
+    fn row_needs_both_sizes() {
+        let err = parse("symbols\tvmsize\nmain\t10\n").unwrap_err();
+        assert!(matches!(err, DataError::NoSize));
+    }
+}
