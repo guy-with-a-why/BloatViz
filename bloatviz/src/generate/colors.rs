@@ -247,7 +247,7 @@ impl Colorizer {
                     let age = ages.get(&id).copied().flatten();
                     p.clone().map_size(|_, _| {
                         ColorData(age.map_or(InnerColorData::Unknown, |a| {
-                            InnerColorData::Real(if span > 0. { (a - oldest) / span } else { 0. })
+                            InnerColorData::Real(if span > 0. { (a - oldest) / span } else { 0.5 })
                         }))
                     })
                 })
@@ -494,6 +494,13 @@ mod tests {
         let by_file = ages_by(&items, &blame, ColorMap::None, SizeBy::Filesize);
         assert_eq!(by_vm[1], Some(0.25));
         assert_eq!(by_file[1], Some(0.75));
+    }
+
+    #[test]
+    fn one_commit_time_sits_mid_scale() {
+        let blame = Blame::from_times(&[("a::x", 100), ("a::y", 100)]);
+        let got = ages(&[("a::x", 1), ("a::y", 1)], &blame, ColorMap::None);
+        assert!(got.iter().all(|v| *v == Some(0.5)), "{got:?}");
     }
 
     #[test]
