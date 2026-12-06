@@ -2,7 +2,7 @@
 
 In addition the following environment variables can be used by the program:
 
-* `BZ_ERROR` — Set `BZ_ERROR=1` to receive more output on an error in `bloaty` 
+* `BV_ERROR` — Set `BV_ERROR=1` to receive more output on an error in `bloaty` 
 * `BLOATY_PATH` — Overrides the path to the `bloaty` executable to use
 
 ## Bloaty Options
