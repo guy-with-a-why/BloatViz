@@ -4,6 +4,7 @@
 pub mod cli;
 pub mod extract;
 pub mod generate;
+mod legacy;
 pub mod style;
 mod tree;
 mod util;

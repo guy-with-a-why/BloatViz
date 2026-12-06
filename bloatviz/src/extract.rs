@@ -77,13 +77,24 @@ impl<'a> Extractor<'a> {
     ///
     /// Items with the same name become one item, with their sizes added up.
     pub fn parse<'b>(&self, data: &'b Data) -> Result<Vec<BloatyItem<'b>>, ExtractError> {
+        let reads_symbols = matches!(
+            self.source,
+            InfoSource::Symbols
+                | InfoSource::ShortSymbols
+                | InfoSource::FullSymbols
+                | InfoSource::Inlines
+        );
         let items = data
             .into_iter()
             .map(|row| {
                 let size = row.size();
                 let name = row.get(self.source).ok_or(ExtractError::MissingSource)?;
                 Ok(BloatyItem {
-                    name: name.into(),
+                    name: if reads_symbols {
+                        crate::legacy::clean(name)
+                    } else {
+                        name.into()
+                    },
                     vmsize: size.vm,
                     filesize: size.file,
                 })
@@ -159,8 +170,12 @@ mod tests {
     use super::*;
 
     fn parse(rows: &[&str]) -> Vec<(String, usize, usize)> {
+        parse_from(InfoSource::Symbols, rows)
+    }
+
+    fn parse_from(source: InfoSource, rows: &[&str]) -> Vec<(String, usize, usize)> {
         let data = Data::parse(rows.iter().map(|row| row.split('\t').collect())).unwrap();
-        Extractor::new(None, Path::new("bin"), InfoSource::Symbols)
+        Extractor::new(None, Path::new("bin"), source)
             .parse(&data)
             .unwrap()
             .into_iter()
@@ -180,6 +195,26 @@ mod tests {
             items,
             [("a::f".to_owned(), 30, 10), ("b::g".to_owned(), 5, 5)]
         );
+    }
+
+    #[test]
+    fn symbol_sources_read_legacy_names() {
+        let row = "_$LT$m..Wrap$LT$T$GT$$u20$as$u20$core..fmt..Display$GT$::fmt\t1\t1";
+        for source in [InfoSource::ShortSymbols, InfoSource::FullSymbols] {
+            let header = format!("{}\tvmsize\tfilesize", source.as_option());
+            let items = parse_from(source, &[&header, row]);
+            assert_eq!(items[0].0, "<m::Wrap<T> as core::fmt::Display>::fmt");
+        }
+    }
+
+    #[test]
+    fn other_sources_keep_their_names() {
+        let row = "a$LT$b\t1\t1";
+        for source in [InfoSource::CompileUnits, InfoSource::RawSymbols] {
+            let header = format!("{}\tvmsize\tfilesize", source.as_option());
+            let items = parse_from(source, &[&header, row]);
+            assert_eq!(items[0].0, "a$LT$b");
+        }
     }
 
     #[test]
