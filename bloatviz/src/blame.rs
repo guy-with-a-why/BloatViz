@@ -241,6 +241,8 @@ fn run_git(root: &Path, args: &[&str], path: Option<&Path>) -> Result<String, Bl
 }
 
 /// Each line's index into `commits`, by line number from 1, adding commits not yet in `ids`.
+///
+/// Lines whose commit has no valid author time are left out.
 fn parse_porcelain(
     text: &str,
     commits: &mut Vec<Commit>,
@@ -248,6 +250,7 @@ fn parse_porcelain(
 ) -> Vec<Option<usize>> {
     let mut lines = Vec::new();
     let mut current = None;
+    let mut undated = HashSet::new();
     for row in text.lines() {
         if row.starts_with('\t') {
             continue;
@@ -262,6 +265,7 @@ fn parse_porcelain(
                 continue;
             }
             let index = *ids.entry(first.to_owned()).or_insert_with(|| {
+                undated.insert(commits.len());
                 commits.push(Commit {
                     time: 0,
                     id: first[..7].to_owned(),
@@ -276,10 +280,18 @@ fn parse_porcelain(
             current = Some(index);
         } else if let Some(index) = current {
             if let Some(time) = row.strip_prefix("author-time ") {
-                commits[index].time = time.parse().unwrap_or_default();
+                if let Ok(time) = time.parse() {
+                    commits[index].time = time;
+                    undated.remove(&index);
+                }
             } else if let Some(summary) = row.strip_prefix("summary ") {
                 summary.clone_into(&mut commits[index].summary);
             }
+        }
+    }
+    for line in &mut lines {
+        if line.is_some_and(|i| undated.contains(&i)) {
+            *line = None;
         }
     }
     lines
@@ -323,6 +335,16 @@ mod tests {
         assert_eq!(ids, ["aaaaaaa", "bbbbbbb", "aaaaaaa"]);
         assert_eq!(commits[lines[0].unwrap()].time, 100);
         assert_eq!(commits[lines[1].unwrap()].summary, "second");
+    }
+
+    #[test]
+    fn lines_without_a_valid_author_time_are_left_out() {
+        let text = format!(
+            "{A} 1 1 1\nauthor-time soon\nsummary bad\n\tx\n\
+             {B} 2 2 1\nsummary no time\n\ty\n"
+        );
+        let lines = parse_porcelain(&text, &mut Vec::new(), &mut HashMap::new());
+        assert_eq!(lines, [None, None]);
     }
 
     #[test]
