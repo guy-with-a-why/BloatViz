@@ -445,23 +445,94 @@ mod test {
         );
     }
 
+    /// The reference's lines for `flag`: its own and the ones under it, up to the next option or heading.
+    fn section(flag: &str) -> Vec<&'static str> {
+        let marker = format!("--{flag}=");
+        let mut lines = REFERENCE.lines().skip_while(|line| !line.contains(&marker));
+        let first = lines.next().expect("the reference documents the flag");
+        std::iter::once(first)
+            .chain(lines.take_while(|line| !line.starts_with("* ") && !line.starts_with('#')))
+            .collect()
+    }
+
+    /// The `value` of each ``  * `value` `` bullet, and the one marked as the default.
+    fn bullets<'a>(section: &[&'a str]) -> (BTreeSet<&'a str>, Vec<&'a str>) {
+        let mut values = BTreeSet::new();
+        let mut defaults = Vec::new();
+        for line in section {
+            if let Some(value) = line
+                .strip_prefix("  * `")
+                .and_then(|rest| rest.split('`').next())
+            {
+                values.insert(value);
+                if line.contains("**Default**") {
+                    defaults.push(value);
+                }
+            }
+        }
+        (values, defaults)
+    }
+
+    fn check_values(flag: &str, values: &[&str], default: &str) {
+        let (listed, defaults) = bullets(&section(flag));
+        let expected: BTreeSet<_> = values.iter().copied().collect();
+        assert_eq!(listed, expected, "--{flag} values in arg-reference.md");
+        assert_eq!(defaults, [default], "--{flag} default in arg-reference.md");
+    }
+
     #[test]
-    fn reference_lists_every_value() {
+    fn reference_lists_the_values_and_default_of_each_option() {
         use strum::VariantNames;
 
-        let reference = words(REFERENCE);
+        let Ok(Args {
+            bloaty_args,
+            namespace_args,
+            style_args,
+            ..
+        }) = args().run_inner(["BINARY"].as_slice())
+        else {
+            panic!("expected the defaults to parse");
+        };
+
+        check_values(
+            "source",
+            &bloatviz_bloaty::InfoSource::ALL_SOURCES.map(bloatviz_bloaty::InfoSource::as_option),
+            bloaty_args.source.as_option(),
+        );
+        check_values(
+            "map-colors",
+            crate::generate::ColorMap::VARIANTS,
+            style_args.map_colors.into(),
+        );
+        check_values(
+            "color-by",
+            crate::style::ColorBy::VARIANTS,
+            style_args.color_by.into(),
+        );
+        check_values(
+            "size-by",
+            crate::style::SizeBy::VARIANTS,
+            namespace_args.size_by.into(),
+        );
+
+        let section = section("theme");
+        let (_, defaults) = bullets(&section);
+        assert_eq!(
+            defaults,
+            [crate::style::ColorTheme::Huebow.name()],
+            "--theme default in arg-reference.md"
+        );
+        let text = section.join("\n");
+        let listed = words(&text);
         let themes = crate::style::ColorTheme::all_variants();
-        let values = bloatviz_bloaty::InfoSource::ALL_SOURCES
-            .map(bloatviz_bloaty::InfoSource::as_option)
-            .into_iter()
-            .chain(crate::generate::ColorMap::VARIANTS.iter().copied())
-            .chain(crate::style::ColorBy::VARIANTS.iter().copied())
-            .chain(crate::style::SizeBy::VARIANTS.iter().copied())
-            .chain(themes.iter().map(crate::style::ColorTheme::name));
-        let missing: Vec<_> = values.filter(|value| !reference.contains(value)).collect();
+        let missing: Vec<_> = themes
+            .iter()
+            .map(crate::style::ColorTheme::name)
+            .filter(|name| !listed.contains(name))
+            .collect();
         assert!(
             missing.is_empty(),
-            "values arg-reference.md lacks: {missing:?}"
+            "themes arg-reference.md lacks: {missing:?}"
         );
     }
 }
