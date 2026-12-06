@@ -89,69 +89,58 @@ impl TreemapLayout {
         Self::layout_items_at(items, bounds);
     }
 
+    /// Lays out `items`, sorted by descending size, as a squarified treemap.
     fn layout_items_at<T>(items: &mut [MapItem<T>], bounds: Rectangle) {
-        if items.len() <= 2 {
-            Self::layout_row(items, bounds);
+        if items.is_empty() {
             return;
         }
 
-        let total = Self::total_item_size(&items[0..items.len() - 1]);
-        let mut mid = 0;
-        let a = items[0].size / total;
-        let mut b = a;
-
-        let (mid, rect, rect2) = if bounds.w < bounds.h {
-            // height/width
-            while mid < items.len() {
-                let aspect = norm_aspect(bounds.h, bounds.w, a, b);
-                let q = items[mid].size / total;
-                if norm_aspect(bounds.h, bounds.w, a, b + q) > aspect {
-                    break;
-                }
-                mid += 1;
-                b += q;
-            }
-            (
-                mid,
-                Rectangle::from_points(bounds.x, bounds.y, bounds.w, bounds.h * b),
-                Rectangle::from_points(
-                    bounds.x,
-                    bounds.y + bounds.h * b,
-                    bounds.w,
-                    bounds.h * (1.0 - b),
-                ),
-            )
+        let total = Self::total_item_size(items);
+        let is_tall = bounds.w < bounds.h;
+        let (long, short) = if is_tall {
+            (bounds.h, bounds.w)
         } else {
-            // width/height
-            while mid < items.len() {
-                let aspect = norm_aspect(bounds.w, bounds.h, a, b);
-                let q = items[mid].size / total;
-                if norm_aspect(bounds.w, bounds.h, a, b + q) > aspect {
-                    break;
-                }
-                mid += 1;
-                b += q;
-            }
-            (
-                mid,
-                Rectangle::from_points(bounds.x, bounds.y, bounds.w * b, bounds.h),
-                Rectangle::from_points(
-                    bounds.x + bounds.w * b,
-                    bounds.y,
-                    bounds.w * (1.0 - b),
-                    bounds.h,
-                ),
-            )
+            (bounds.w, bounds.h)
         };
-        if mid < items.len() {
-            let (before, after) = items.split_at_mut(mid + 1);
-            Self::layout_row(before, rect);
-            Self::layout_items_at(after, rect2);
+        let largest = items[0].size / total;
+        // The worse aspect ratio of a row's largest and smallest boxes.
+        let worst = |smallest: &MapItem<T>, share: f64| {
+            norm_aspect(long, short, largest, share).max(norm_aspect(
+                long,
+                short,
+                smallest.size / total,
+                share,
+            ))
+        };
+
+        let mut len = 1;
+        let mut share = largest;
+        while len < items.len() {
+            let next = share + items[len].size / total;
+            if worst(&items[len], next) > worst(&items[len - 1], share) {
+                break;
+            }
+            len += 1;
+            share = next;
         }
+
+        let (mut row, mut rest) = (bounds, bounds);
+        if is_tall {
+            row.h = bounds.h * share;
+            rest.y += row.h;
+            rest.h -= row.h;
+        } else {
+            row.w = bounds.w * share;
+            rest.x += row.w;
+            rest.w -= row.w;
+        }
+        let (before, after) = items.split_at_mut(len);
+        // The row runs along the shorter side of `bounds`.
+        Self::layout_row(before, row, is_tall);
+        Self::layout_items_at(after, rest);
     }
 
-    fn layout_row<T>(items: &mut [MapItem<T>], bounds: Rectangle) {
-        let is_horizontal = bounds.w > bounds.h;
+    fn layout_row<T>(items: &mut [MapItem<T>], bounds: Rectangle, is_horizontal: bool) {
         let total = Self::total_item_size(items);
         let mut a = 0.0;
 
@@ -185,15 +174,8 @@ fn sort_descending<T>(items: &mut [MapItem<T>]) {
 }
 
 fn norm_aspect(big: f64, small: f64, a: f64, b: f64) -> f64 {
-    let x = aspect(big, small, a, b);
-    if x < 1.0 {
-        return 1.0 / x;
-    }
-    x
-}
-
-fn aspect(big: f64, small: f64, a: f64, b: f64) -> f64 {
-    (big * b) / (small * a / b)
+    let x = (big * b) / (small * a / b);
+    x.max(x.recip())
 }
 
 #[cfg(test)]
@@ -244,6 +226,96 @@ mod tests {
         );
     }
 
+    /// Checks that each box takes its item's share of `bounds`.
+    fn assert_areas_match(sizes: &[f64], bounds: Rectangle) -> Result<(), TestCaseError> {
+        let boxes = layout(sizes, bounds);
+        let total = sizes.iter().sum::<f64>();
+        prop_assert_eq!(boxes.len(), sizes.len());
+        for (size, b) in sizes.iter().zip(boxes) {
+            let want = size / total * bounds.w * bounds.h;
+            prop_assert!(
+                (b.w * b.h - want).abs() <= 1e-6 * want,
+                "size {size} got {b:?}, wanted area {want}"
+            );
+        }
+        Ok(())
+    }
+
+    fn assert_boxes(sizes: &[f64], bounds: Rectangle, want: &[(f64, f64, f64, f64)]) {
+        let got = layout(sizes, bounds);
+        assert_eq!(got.len(), want.len());
+        for (b, &(x, y, w, h)) in got.iter().zip(want) {
+            let off = [b.x - x, b.y - y, b.w - w, b.h - h];
+            assert!(
+                off.iter().all(|d| d.abs() < 1e-9),
+                "{got:?} is not {want:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unequal_items_take_their_share_of_the_area() {
+        let bounds = Rectangle::from_points(0., 0., 100., 100.);
+        assert_areas_match(&[5., 4., 3.], bounds).unwrap();
+    }
+
+    #[test]
+    fn equal_items_take_equal_areas() {
+        let bounds = Rectangle::from_points(0., 0., 100., 100.);
+        assert_areas_match(&[5., 5., 5.], bounds).unwrap();
+    }
+
+    #[test]
+    fn two_equal_items_split_what_the_largest_leaves() {
+        let bounds = Rectangle::from_points(0., 0., 100., 100.);
+        assert_areas_match(&[2., 1., 1.], bounds).unwrap();
+    }
+
+    #[test]
+    fn the_example_from_the_squarified_paper() {
+        let (a, b) = (12. / 7., 9. / 7.);
+        assert_boxes(
+            &[6., 6., 4., 3., 2., 2., 1.],
+            Rectangle::from_points(0., 0., 6., 4.),
+            &[
+                (0., 0., 3., 2.),
+                (0., 2., 3., 2.),
+                (3., 0., a, 7. / 3.),
+                (3. + a, 0., b, 7. / 3.),
+                (3., 7. / 3., 1.2, 5. / 3.),
+                (4.2, 7. / 3., 1.2, 5. / 3.),
+                (5.4, 7. / 3., 0.6, 5. / 3.),
+            ],
+        );
+    }
+
+    #[test]
+    fn a_row_is_judged_by_its_smallest_box_too() {
+        assert_boxes(
+            &[12., 5., 3.],
+            Rectangle::from_points(0., 0., 100., 100.),
+            &[
+                (0., 0., 60., 100.),
+                (60., 0., 40., 62.5),
+                (60., 62.5, 40., 37.5),
+            ],
+        );
+    }
+
+    #[test]
+    fn a_row_runs_along_the_shorter_side() {
+        assert_boxes(
+            &[1., 1., 1., 1.],
+            Rectangle::from_points(0., 0., 100., 200.),
+            &[
+                (0., 0., 50., 100.),
+                (50., 0., 50., 100.),
+                (0., 100., 100., 50.),
+                (0., 150., 100., 50.),
+            ],
+        );
+    }
+
     #[test]
     fn two_zero_items_draw_no_box() {
         let bounds = Rectangle::from_points(0., 0., 100., 100.);
@@ -287,6 +359,16 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn box_areas_match_their_sizes(
+            sizes in prop::collection::vec(1u32..1_000_000, 1..64),
+            w in 1.0..2000.0f64,
+            h in 1.0..2000.0f64,
+        ) {
+            let sizes = sizes.into_iter().map(f64::from).collect::<Vec<_>>();
+            assert_areas_match(&sizes, Rectangle::from_points(0., 0., w, h))?;
+        }
+
         #[test]
         fn layout_fills_its_bounds(
             sizes in prop::collection::vec(1u32..u32::MAX, 1..64),
