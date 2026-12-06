@@ -428,10 +428,10 @@ mod test {
 
     #[test]
     fn reference_lists_the_flags_in_the_help() {
-        let help = match args().run_inner(["--help", "--help"].as_slice()) {
-            Err(bpaf::ParseFailure::Stdout(doc, _)) => doc.monochrome(false),
-            other => panic!("expected the help text, got {other:?}"),
-        };
+        let help = args()
+            .run_inner(["--help", "--help"].as_slice())
+            .unwrap_err()
+            .unwrap_stdout();
         let (help, reference) = (flags(&help), flags(REFERENCE));
         assert_eq!(
             help.difference(&reference).collect::<Vec<_>>(),
