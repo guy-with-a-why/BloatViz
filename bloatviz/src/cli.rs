@@ -413,6 +413,7 @@ mod test {
             .collect()
     }
 
+    /// The flags in `heads`: `--` and a lowercase letter, or `-` and one letter.
     fn flags<'a>(heads: impl Iterator<Item = &'a str>) -> BTreeSet<&'a str> {
         heads
             .flat_map(words)
