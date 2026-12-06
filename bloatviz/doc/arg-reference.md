@@ -83,10 +83,14 @@ In addition the following environment variables can be used by the program:
 * `-X`, `--exclude=NS` — Ignore specific namespaces
 * Both `--namespace` and `--exclude` can be specified multiple times. `NS` is split on `--split-on` and matches the names that begin with those whole segments, so `std` doesn't match `stdio_init`. An `NS` ending in `*` matches the names that start with the text before it. If `--namespace` is specified at least once, then only explicitly included namespaces will be searched. Exclusions take priority over inclusions, so any explicitly excluded namespace will not be included, even if their parents or children have been explicitly included.
 
+## Audit
+
+* `--audit` — Print a Markdown report of the binary's exploit mitigations instead of drawing it: position-independent code, RELRO, a non-executable stack, writable and executable segments, text relocations, RPATH and RUNPATH, the stack protector, `_FORTIFY_SOURCE` and control-flow protection (CET on x86-64, BTI and PAC on AArch64). Each gap gets a recommendation. When control-flow protection is off, the report lists the compile units with the most functions that don't start with a landing pad, from bloaty's `compileunits` and `rawsymbols` sources. Reads 64-bit ELF only.
+
 ## Positional Arguments
 
 * `BINARY` — Binary to inspect
-* `<OUT FILE>` — Where to save output diagram to. **By default** this is `<BINARY>.svg` or `out.svg` if target's name could not be determined.
+* `<OUT FILE>` — Where to save output diagram to. **By default** this is `<BINARY>.svg` or `out.svg` if target's name could not be determined. With `--audit`, this saves the report, which goes to standard output by default.
 
 ## Help
 

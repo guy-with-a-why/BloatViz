@@ -27,6 +27,7 @@ pub struct Args {
     bloaty_args: BloatyArgs,
     style_args: StyleArgs,
     namespace_args: NamespaceArgs,
+    audit: bool,
     binary: PathBuf,
     out_path: Option<PathBuf>,
 }
@@ -86,6 +87,9 @@ fn args() -> bpaf::OptionParser<Args> {
             bloaty_args,
             style_args,
             namespace_args,
+            audit(bpaf::long("audit").help(
+                "Print a Markdown report of the binary's exploit mitigations instead of drawing it"
+            ).switch()),
             binary(positional("BINARY").help("The binary to inspect")),
             out_path(positional("OUT FILE").help(arg_help::out_path_help()).optional())
         }
@@ -287,6 +291,9 @@ impl Args {
         if !self.binary.is_file() {
             return Err(CliError::TargetNotFile);
         }
+        if self.audit {
+            return self.run_audit();
+        }
         let extractor = crate::extract::Extractor::new(
             self.bloaty_args.bloaty_path.as_deref(),
             &self.binary,
@@ -298,21 +305,7 @@ impl Args {
             }
         });
 
-        let data = match extractor.extract()? {
-            bloatviz_bloaty::Analysis::Raw(_) => unreachable!("the 'tsv' format has been selected"),
-            bloatviz_bloaty::Analysis::Data { raw, data } => {
-                if let Some(dump) = self.bloaty_args.dump {
-                    std::fs::write(dump, raw).map_err(CliError::DumpFailed)?;
-                }
-                data
-            }
-            bloatviz_bloaty::Analysis::Error { out, err } => {
-                return Err(CliError::GenericFailure {
-                    stdout: out,
-                    stderr: err,
-                });
-            }
-        };
+        let data = bloaty_data(extractor.extract()?, self.bloaty_args.dump.as_deref())?;
 
         let items = extractor.parse(&data)?;
 
@@ -363,6 +356,64 @@ impl Args {
     }
 }
 
+impl Args {
+    fn run_audit(self) -> Result<(), CliError> {
+        use bloatviz_bloaty::InfoSource;
+
+        let bytes = std::fs::read(&self.binary).map_err(CliError::ReadBinary)?;
+        let audit = crate::audit::Audit::read(&bytes)?;
+        let mut extractor = crate::extract::Extractor::new(
+            self.bloaty_args.bloaty_path.as_deref(),
+            &self.binary,
+            InfoSource::CompileUnits,
+        );
+        if let Some(ref debug_file) = self.bloaty_args.debug_file {
+            extractor.set_debug_file(debug_file);
+        }
+        extractor.add_source(InfoSource::RawSymbols);
+        let data = bloaty_data(extractor.extract()?, self.bloaty_args.dump.as_deref())?;
+        let rows = data.iter().filter_map(|row| {
+            Some((
+                row.get(InfoSource::CompileUnits)?,
+                row.get(InfoSource::RawSymbols)?,
+            ))
+        });
+        let name = self
+            .binary
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .unwrap_or("binary");
+        let report = audit.report(name, rows);
+        match self.out_path {
+            Some(path) => std::fs::write(path, report).map_err(CliError::SaveReport),
+            None => {
+                print!("{report}");
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Bloaty's parsed rows, after writing its raw output to `dump` if given.
+fn bloaty_data(
+    analysis: bloatviz_bloaty::Analysis,
+    dump: Option<&std::path::Path>,
+) -> Result<bloatviz_bloaty::data::Data, CliError> {
+    match analysis {
+        bloatviz_bloaty::Analysis::Raw(_) => unreachable!("the 'tsv' format has been selected"),
+        bloatviz_bloaty::Analysis::Data { raw, data } => {
+            if let Some(dump) = dump {
+                std::fs::write(dump, raw).map_err(CliError::DumpFailed)?;
+            }
+            Ok(data)
+        }
+        bloatviz_bloaty::Analysis::Error { out, err } => Err(CliError::GenericFailure {
+            stdout: out,
+            stderr: err,
+        }),
+    }
+}
+
 /// An error encountered during execution of the program.
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -386,6 +437,15 @@ pub enum CliError {
     /// Failed to save output.
     #[error("could not save SVG: {}", .0)]
     SaveError(#[source] std::io::Error),
+    /// The binary couldn't be read for `--audit`.
+    #[error("could not read the binary: {}", .0)]
+    ReadBinary(#[source] std::io::Error),
+    /// The binary couldn't be audited.
+    #[error(transparent)]
+    Audit(#[from] crate::audit::AuditError),
+    /// Failed to save the `--audit` report.
+    #[error("could not save the report: {}", .0)]
+    SaveReport(#[source] std::io::Error),
     /// Bloaty failed, and we don't know why.
     #[error("bloaty failed in an unknown way")]
     GenericFailure {
@@ -403,5 +463,12 @@ mod test {
     #[test]
     fn check_parser_invariants() {
         args().check_invariants(false)
+    }
+
+    #[test]
+    fn audit_rejects_a_file_that_isnt_elf() {
+        let binary = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let err = Args::parse_from(&["--audit", binary]).run().unwrap_err();
+        assert!(matches!(err, CliError::Audit(_)));
     }
 }

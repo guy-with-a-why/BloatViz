@@ -127,7 +127,12 @@ pub(super) fn out_path_help() -> StaticDoc {
         (", or ", Style::Text),
         ("out.svg", Style::Literal),
         (
-            " if the target's name could not be determined.",
+            " if the target's name could not be determined. With ",
+            Style::Text,
+        ),
+        ("--audit", Style::Literal),
+        (
+            ", this saves the report, which goes to standard output by default.",
             Style::Text,
         ),
     ]

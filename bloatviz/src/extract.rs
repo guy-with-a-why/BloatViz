@@ -21,6 +21,7 @@ pub struct Extractor<'a> {
     binary: &'a Path,
     debug_file: Option<&'a Path>,
     source: InfoSource,
+    extra_sources: Vec<InfoSource>,
 }
 
 impl<'a> Extractor<'a> {
@@ -32,7 +33,13 @@ impl<'a> Extractor<'a> {
             binary,
             debug_file: None,
             source,
+            extra_sources: Vec::new(),
         }
+    }
+
+    /// Asks Bloaty to break each row down by `source` as well, after the main source.
+    pub fn add_source(&mut self, source: InfoSource) {
+        self.extra_sources.push(source);
     }
 
     /// Sets the file to read debug information from.
@@ -53,6 +60,12 @@ impl<'a> Extractor<'a> {
         let args = &*args
             .no_limit()
             .with_source(self.source)
+            .pipe(|b| {
+                for &source in &self.extra_sources {
+                    b.with_source(source);
+                }
+                b
+            })
             .pipe(|b| {
                 if let Some(debug_file) = self.debug_file {
                     b.with_debug_file(debug_file.to_owned())
