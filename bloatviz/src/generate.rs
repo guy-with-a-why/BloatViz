@@ -315,7 +315,7 @@ fn segments<'s, 'o: 's>(name: &'s str, split_on: &'o [String]) -> impl Iterator<
     parts
 }
 
-/// Splits `name` on each `separator` that isn't inside `<…>` or right before one, as in `Vec::<u8>`.
+/// Splits `name` on each `separator` that isn't inside `<…>` or right before generic arguments, as in `Vec::<u8>`.
 ///
 /// A name whose brackets don't balance, such as C++'s `operator<`, splits on every `separator`.
 fn split_outside_angles<'s>(name: &'s str, separator: &str) -> Vec<&'s str> {
