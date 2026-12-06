@@ -337,7 +337,7 @@ impl Args {
         let theme = self
             .style_args
             .theme_info
-            .map_or(crate::style::ColorTheme::Huebow, |t| t.0);
+            .map_or(crate::style::ColorTheme::DEFAULT, |t| t.0);
         let reversed = self.style_args.theme_info.is_some_and(|t| t.1);
         let color = Colorizer::new(theme, self.style_args.map_colors, self.style_args.color_by)
             .reverse(reversed);
@@ -525,7 +525,7 @@ mod test {
         let (_, defaults) = bullets(&section);
         assert_eq!(
             defaults,
-            [crate::style::ColorTheme::Huebow.name()],
+            [crate::style::ColorTheme::DEFAULT.name()],
             "--theme default in arg-reference.md"
         );
         let text = section.join("\n");
