@@ -30,7 +30,7 @@ bloatviz --source=shortsymbols --split-on=:: target/release/myapp
 
 This writes `myapp.svg` to the current directory. The options most binaries need:
 
-- `--source` picks what bloaty reports. `shortsymbols` groups C++ template instances. Symbol sources need debug info, so pass `--debug-file` for a stripped binary.
+- `--source` picks what bloaty reports. `shortsymbols` groups C++ template instances. Symbol sources need debug info, so pass `--debug-file` for a stripped binary. `symbols`, `shortsymbols` and `fullsymbols` drop the hashes of legacy Rust names, decode their escapes and merge instances that only differ by hash.
 - `--split-on` splits names into namespaces. Use `::` for Rust and C++. Repeat it to split further.
 - `-N` and `-X` keep or drop namespaces by whole segments. End one with `*` to match a prefix, as in `-N '[section*'`.
 - `--size-by`, `--color-by`, `--theme` and `--map-colors` change how boxes are sized and coloured.

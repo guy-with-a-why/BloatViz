@@ -216,7 +216,16 @@ pub(super) fn source_help() -> Doc {
             ),
             ("If no source is specified, the ", Style::Text),
             ("fullsymbols", Style::Literal),
-            (" source is used.\n\n ", Style::Text),
+            (" source is used.\n\n \n\n", Style::Text),
+            ("symbols", Style::Literal),
+            (", ", Style::Text),
+            ("shortsymbols", Style::Literal),
+            (" and ", Style::Text),
+            ("fullsymbols", Style::Literal),
+            (
+                " read legacy Rust names: the hash goes, the escapes are decoded and instances that only differ by hash become one item.\n\n ",
+                Style::Text,
+            ),
         ]))
         .collect();
     convert(v)

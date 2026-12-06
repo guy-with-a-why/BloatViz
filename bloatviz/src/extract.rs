@@ -1,6 +1,10 @@
 //! Runs Bloaty on a binary and reads the rows it reports.
 
-use std::path::{Path, PathBuf};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, hash_map::Entry},
+    path::{Path, PathBuf},
+};
 
 use bloatviz_bloaty::{Analysis, InfoSource, data::Data, executor::CommandError};
 use tap::Pipe;
@@ -70,19 +74,50 @@ impl<'a> Extractor<'a> {
     }
 
     /// Converts structured Bloaty data into items that can be loaded into a tree.
+    ///
+    /// Items with the same name become one item, with their sizes added up.
     pub fn parse<'b>(&self, data: &'b Data) -> Result<Vec<BloatyItem<'b>>, ExtractError> {
-        data.into_iter()
+        let reads_symbols = matches!(
+            self.source,
+            InfoSource::Symbols | InfoSource::ShortSymbols | InfoSource::FullSymbols
+        );
+        let items = data
+            .into_iter()
             .map(|row| {
                 let size = row.size();
                 let name = row.get(self.source).ok_or(ExtractError::MissingSource)?;
                 Ok(BloatyItem {
-                    name,
+                    name: if reads_symbols {
+                        crate::legacy::clean(name)
+                    } else {
+                        name.into()
+                    },
                     vmsize: size.vm,
                     filesize: size.file,
                 })
             })
-            .collect()
+            .collect::<Result<Vec<_>, ExtractError>>()?;
+        Ok(merge(items))
     }
+}
+
+fn merge(items: Vec<BloatyItem<'_>>) -> Vec<BloatyItem<'_>> {
+    let mut merged: Vec<BloatyItem> = Vec::with_capacity(items.len());
+    let mut index: HashMap<Cow<str>, usize> = HashMap::with_capacity(items.len());
+    for item in items {
+        match index.entry(item.name.clone()) {
+            Entry::Occupied(seen) => {
+                let seen = &mut merged[*seen.get()];
+                seen.vmsize += item.vmsize;
+                seen.filesize += item.filesize;
+            }
+            Entry::Vacant(slot) => {
+                slot.insert(merged.len());
+                merged.push(item);
+            }
+        }
+    }
+    merged
 }
 
 /// An error occurred while getting information from Bloaty.
@@ -130,6 +165,69 @@ fn not_found_or_command(e: CommandError) -> ExtractError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(rows: &[&str]) -> Vec<(String, usize, usize)> {
+        parse_from(InfoSource::Symbols, rows)
+    }
+
+    fn parse_from(source: InfoSource, rows: &[&str]) -> Vec<(String, usize, usize)> {
+        let data = Data::parse(rows.iter().map(|row| row.split('\t').collect())).unwrap();
+        Extractor::new(None, Path::new("bin"), source)
+            .parse(&data)
+            .unwrap()
+            .into_iter()
+            .map(|item| (item.name.into_owned(), item.vmsize, item.filesize))
+            .collect()
+    }
+
+    #[test]
+    fn items_with_the_same_name_add_up() {
+        let items = parse(&[
+            "symbols\tvmsize\tfilesize",
+            "a::f\t10\t8",
+            "b::g\t5\t5",
+            "a::f\t20\t2",
+        ]);
+        assert_eq!(
+            items,
+            [("a::f".to_owned(), 30, 10), ("b::g".to_owned(), 5, 5)]
+        );
+    }
+
+    #[test]
+    fn symbol_sources_read_legacy_names() {
+        let row =
+            "_$LT$m..Wrap$LT$T$GT$$u20$as$u20$core..fmt..Display$GT$::fmt::h0123456789abcdef\t1\t1";
+        for source in [InfoSource::ShortSymbols, InfoSource::FullSymbols] {
+            let header = format!("{}\tvmsize\tfilesize", source.as_option());
+            let items = parse_from(source, &[&header, row]);
+            assert_eq!(items[0].0, "<m::Wrap<T> as core::fmt::Display>::fmt");
+        }
+    }
+
+    #[test]
+    fn legacy_instances_become_one_item() {
+        let items = parse(&[
+            "symbols\tvmsize\tfilesize",
+            "m::show::h3cf32929b81a176f\t10\t10",
+            "m::show::hece25661c7fbc733\t20\t20",
+        ]);
+        assert_eq!(items, [("m::show".to_owned(), 30, 30)]);
+    }
+
+    #[test]
+    fn other_sources_keep_their_names() {
+        let row = "a$LT$b::h0123456789abcdef\t1\t1";
+        for source in [
+            InfoSource::CompileUnits,
+            InfoSource::Inlines,
+            InfoSource::RawSymbols,
+        ] {
+            let header = format!("{}\tvmsize\tfilesize", source.as_option());
+            let items = parse_from(source, &[&header, row]);
+            assert_eq!(items[0].0, "a$LT$b::h0123456789abcdef");
+        }
+    }
 
     #[test]
     fn missing_bloaty_says_how_to_get_it() {

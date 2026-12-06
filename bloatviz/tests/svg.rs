@@ -27,7 +27,7 @@ fn small_tsv() {
     let split = vec!["::".to_owned()];
     let color = Colorizer::new(ColorTheme::Huebow, ColorMap::Rescale, ColorBy::Random);
     let mut generator =
-        Generator::new(items, vec![], vec![], &split, color, SizeBy::Totalsize).unwrap();
+        Generator::new(&items, vec![], vec![], &split, color, SizeBy::Totalsize).unwrap();
     generator.set_name("Symbols: small");
     let svg = generator.generate_string();
     let svg = blank(&svg, "style", "include/style.css");
