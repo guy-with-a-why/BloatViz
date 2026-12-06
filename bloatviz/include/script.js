@@ -10,7 +10,6 @@ function init(evt) {
     matchedtxt = document.getElementById("matched");
     svg = document.getElementsByTagName("svg")[0];
     frames = document.getElementById("frames");
-    // known_font_width = get_monospace_width(frames);
     searching = 0;
 
     searchbtn.classList.remove("hide");
@@ -294,7 +293,6 @@ function search(term) {
         if (func == null || rect == null)
             continue;
         // Save max width. Only works as we have a root frame
-        // console.log(rect.attributes);
         var w = parseFloat(rect.attributes["x-sv-w"].value);
         if (w > maxwidth)
             maxwidth = w;
