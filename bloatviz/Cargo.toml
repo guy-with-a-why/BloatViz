@@ -27,6 +27,7 @@ svg.workspace = true
 tap.workspace = true
 thiserror.workspace = true
 itertools.workspace = true
+object.workspace = true
 either.workspace = true
 
 [dev-dependencies]
