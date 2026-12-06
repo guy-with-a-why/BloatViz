@@ -30,6 +30,7 @@ itertools.workspace = true
 either.workspace = true
 
 [dev-dependencies]
+insta.workspace = true
 proptest.workspace = true
 
 [features]

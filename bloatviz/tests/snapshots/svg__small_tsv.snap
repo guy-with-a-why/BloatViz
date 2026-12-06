@@ -1,0 +1,102 @@
+---
+source: bloatviz/tests/svg.rs
+expression: svg
+---
+<svg viewBox="0 0 1200 1078" xmlns="http://www.w3.org/2000/svg">
+<style>
+[include/style.css]
+</style>
+<script type="text/ecmascript">
+[include/script.js]
+</script>
+<text fill="black" id="title" x="50%" y="36">
+
+Symbols: small
+</text>
+<text fill="black" id="details-type" x="10" y="1015">
+
+
+</text>
+<text fill="black" id="details-name" x="10" y="1038">
+
+
+</text>
+<text fill="black" id="details-size" x="10" y="1061">
+
+
+</text>
+<text class="hide" fill="black" id="unzoom" x="10" y="24">
+
+Reset Zoom
+</text>
+<text class="hide" fill="black" id="search" x="1190" y="24">
+
+Search
+</text>
+<text fill="black" id="matched" x="1190" y="2062">
+
+
+</text>
+<svg height="900" id="frames" onload="init(evt)" width="1180" x="10" xmlns="http://www.w3.org/2000/svg" y="60">
+<g class="item" id="node-1" x-nametype="Namespace" x-parent-id="node-0" x-sv-child-file="400" x-sv-child-vm="400" x-sv-own-file="0" x-sv-own-vm="0">
+<title>std</title>
+<rect fill="hsl(0 60% 60%)" height="900" width="839.8576512455517" x="0" x-sv-h="900" x-sv-w="839.8576512455517" x-sv-x="0" x-sv-y="0" y="0"/>
+</g>
+<g class="item" id="node-8" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="60" x-sv-own-vm="60">
+<title>main</title>
+<rect fill="hsl(216 60% 60%)" height="333.3333333333333" width="340.14234875444834" x="839.8576512455517" x-sv-h="333.3333333333333" x-sv-w="340.14234875444834" x-sv-x="839.8576512455517" x-sv-y="0" y="0"/>
+</g>
+<g class="item" id="node-9" x-nametype="Namespace" x-parent-id="node-0" x-sv-child-file="40" x-sv-child-vm="40" x-sv-own-file="0" x-sv-own-vm="0">
+<title>core</title>
+<rect fill="hsl(240 60% 60%)" height="222.22222222222226" width="340.14234875444834" x="839.8576512455517" x-sv-h="222.22222222222226" x-sv-w="340.14234875444834" x-sv-x="839.8576512455517" x-sv-y="333.3333333333333" y="333.3333333333333"/>
+</g>
+<g class="item" id="node-7" x-nametype="Symbol" x-parent-id="node-0" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="0" x-sv-own-vm="64">
+<title>[section .bss]</title>
+<rect fill="hsl(192 60% 60%)" height="177.77777777777777" width="340.14234875444834" x="839.8576512455517" x-sv-h="177.77777777777777" x-sv-w="340.14234875444834" x-sv-x="839.8576512455517" x-sv-y="555.5555555555555" y="555.5555555555555"/>
+</g>
+<g class="item" id="node-12" x-nametype="Namespace" x-parent-id="node-0" x-sv-child-file="30" x-sv-child-vm="30" x-sv-own-file="0" x-sv-own-vm="0">
+<title>alloc</title>
+<rect fill="hsl(72 60% 60%)" height="166.66666666666669" width="340.14234875444834" x="839.8576512455517" x-sv-h="166.66666666666669" x-sv-w="340.14234875444834" x-sv-x="839.8576512455517" x-sv-y="733.3333333333333" y="733.3333333333333"/>
+</g>
+<g class="item" id="node-2" x-nametype="Namespace" x-parent-id="node-1" x-sv-child-file="200" x-sv-child-vm="200" x-sv-own-file="0" x-sv-own-vm="0">
+<title>std::fmt</title>
+<rect fill="hsl(96 60% 60%)" height="442" width="823.8576512455517" x="8" x-sv-h="442" x-sv-w="823.8576512455517" x-sv-x="8" x-sv-y="8" y="8"/>
+</g>
+<g class="item" id="node-4" x-nametype="Namespace" x-parent-id="node-1" x-sv-child-file="200" x-sv-child-vm="200" x-sv-own-file="0" x-sv-own-vm="0">
+<title>std::io</title>
+<rect fill="hsl(360 60% 60%)" height="442" width="823.8576512455517" x="8" x-sv-h="442" x-sv-w="823.8576512455517" x-sv-x="8" x-sv-y="450" y="450"/>
+</g>
+<g class="item" id="node-3" x-nametype="Symbol" x-parent-id="node-2" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="200" x-sv-own-vm="200">
+<title>std::fmt::write</title>
+<rect fill="hsl(120 60% 60%)" height="426" width="807.8576512455517" x="16" x-sv-h="426" x-sv-w="807.8576512455517" x-sv-x="16" x-sv-y="16" y="16"/>
+</g>
+<g class="item" id="node-5" x-nametype="Symbol" x-parent-id="node-4" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="120" x-sv-own-vm="120">
+<title>std::io::read</title>
+<rect fill="hsl(288 60% 60%)" height="426" width="484.714590747331" x="16" x-sv-h="426" x-sv-w="484.714590747331" x-sv-x="16" x-sv-y="458" y="458"/>
+</g>
+<g class="item" id="node-6" x-nametype="Symbol" x-parent-id="node-4" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="80" x-sv-own-vm="80">
+<title>std::io::write</title>
+<rect fill="hsl(264 60% 60%)" height="426" width="323.1430604982207" x="500.714590747331" x-sv-h="426" x-sv-w="323.1430604982207" x-sv-x="500.714590747331" x-sv-y="458" y="458"/>
+</g>
+<g class="item" id="node-10" x-nametype="Namespace" x-parent-id="node-9" x-sv-child-file="40" x-sv-child-vm="40" x-sv-own-file="0" x-sv-own-vm="0">
+<title>core::ptr</title>
+<rect fill="hsl(312 60% 60%)" height="206.22222222222226" width="324.14234875444834" x="847.8576512455517" x-sv-h="206.22222222222226" x-sv-w="324.14234875444834" x-sv-x="847.8576512455517" x-sv-y="341.3333333333333" y="341.3333333333333"/>
+</g>
+<g class="item" id="node-11" x-nametype="Symbol" x-parent-id="node-10" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="40" x-sv-own-vm="40">
+<title>core::ptr::drop</title>
+<rect fill="hsl(144 60% 60%)" height="190.22222222222226" width="308.14234875444834" x="855.8576512455517" x-sv-h="190.22222222222226" x-sv-w="308.14234875444834" x-sv-x="855.8576512455517" x-sv-y="349.3333333333333" y="349.3333333333333"/>
+</g>
+<g class="item" id="node-13" x-nametype="Namespace" x-parent-id="node-12" x-sv-child-file="30" x-sv-child-vm="30" x-sv-own-file="0" x-sv-own-vm="0">
+<title>alloc::vec</title>
+<rect fill="hsl(168 60% 60%)" height="150.66666666666669" width="324.14234875444834" x="847.8576512455517" x-sv-h="150.66666666666669" x-sv-w="324.14234875444834" x-sv-x="847.8576512455517" x-sv-y="741.3333333333333" y="741.3333333333333"/>
+</g>
+<g class="item" id="node-14" x-nametype="Namespace" x-parent-id="node-13" x-sv-child-file="30" x-sv-child-vm="30" x-sv-own-file="0" x-sv-own-vm="0">
+<title>alloc::vec::Vec&lt;&amp;str&gt;</title>
+<rect fill="hsl(336 60% 60%)" height="134.66666666666669" width="308.14234875444834" x="855.8576512455517" x-sv-h="134.66666666666669" x-sv-w="308.14234875444834" x-sv-x="855.8576512455517" x-sv-y="749.3333333333333" y="749.3333333333333"/>
+</g>
+<g class="item" id="node-15" x-nametype="Symbol" x-parent-id="node-14" x-sv-child-file="0" x-sv-child-vm="0" x-sv-own-file="30" x-sv-own-vm="30">
+<title>alloc::vec::Vec&lt;&amp;str&gt;::push</title>
+<rect fill="hsl(24 60% 60%)" height="118.66666666666669" width="292.14234875444834" x="863.8576512455517" x-sv-h="118.66666666666669" x-sv-w="292.14234875444834" x-sv-x="863.8576512455517" x-sv-y="757.3333333333333" y="757.3333333333333"/>
+</g>
+</svg>
+</svg>
