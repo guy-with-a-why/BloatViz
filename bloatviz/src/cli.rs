@@ -45,7 +45,7 @@ struct StyleArgs {
     theme_info: Option<(crate::style::ColorTheme, bool)>,
     map_colors: crate::generate::ColorMap,
     color_by: crate::style::ColorBy,
-    repo: PathBuf,
+    repo: Option<PathBuf>,
     include_name: IncludeName,
 }
 
@@ -177,7 +177,7 @@ fn style_args() -> impl Parser<StyleArgs> {
     let repo = long("repo")
         .help("The git checkout the binary was built from, for `--color-by age`")
         .argument("DIR")
-        .fallback(PathBuf::from("."));
+        .optional();
 
     construct! {
         StyleArgs {
@@ -298,6 +298,9 @@ impl Args {
         if by_age && self.bloaty_args.source != bloatviz_bloaty::InfoSource::Inlines {
             return Err(CliError::AgeNeedsInlines);
         }
+        if !by_age && self.style_args.repo.is_some() {
+            return Err(CliError::RepoNeedsAge);
+        }
         let extractor = crate::extract::Extractor::new(
             self.bloaty_args.bloaty_path.as_deref(),
             &self.binary,
@@ -328,9 +331,10 @@ impl Args {
         let items = extractor.parse(&data)?;
 
         let blame = if by_age {
-            let blame = Blame::load(&self.style_args.repo, items.iter().map(|i| &*i.name))?;
+            let repo = self.style_args.repo.unwrap_or_else(|| PathBuf::from("."));
+            let blame = Blame::load(&repo, items.iter().map(|i| &*i.name))?;
             if blame.is_empty() {
-                return Err(CliError::NothingBlamed(self.style_args.repo));
+                return Err(CliError::NothingBlamed(repo));
             }
             Some(blame)
         } else {
@@ -417,6 +421,9 @@ pub enum CliError {
     /// `--color-by age` was given without `-d inlines`.
     #[error("`--color-by age` needs `-d inlines`")]
     AgeNeedsInlines,
+    /// `--repo` was given without `--color-by age`.
+    #[error("`--repo` only applies to `--color-by age`")]
+    RepoNeedsAge,
     /// `git blame` couldn't be run.
     #[error(transparent)]
     BlameError(#[from] BlameError),
@@ -450,5 +457,14 @@ mod test {
         let binary = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
         let err = Args::parse_from(&["-c", "age", binary]).run().unwrap_err();
         assert!(matches!(err, CliError::AgeNeedsInlines));
+    }
+
+    #[test]
+    fn repo_needs_age() {
+        let binary = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let err = Args::parse_from(&["--repo", ".", binary])
+            .run()
+            .unwrap_err();
+        assert!(matches!(err, CliError::RepoNeedsAge));
     }
 }
