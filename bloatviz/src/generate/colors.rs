@@ -103,7 +103,7 @@ impl Colorizer {
     pub(super) fn paint_tree<'t, S>(
         self,
         tree: Arena<&'t SizedPathSegment<()>, S>,
-        blame: Option<&Blame>,
+        blame: Option<&Blame<'_>>,
         size_by: SizeBy,
     ) -> Arena<SizedPathSegment<'t, ColorData>, S> {
         let mut tree = match self.method {
@@ -440,7 +440,7 @@ mod tests {
     }
 
     /// Paints `(name, size)` items by age and returns each node's value in insertion order, root first.
-    fn ages(items: &[(&str, usize)], blame: &Blame, map: ColorMap) -> Vec<Option<f64>> {
+    fn ages(items: &[(&str, usize)], blame: &Blame<'_>, map: ColorMap) -> Vec<Option<f64>> {
         let items = items
             .iter()
             .map(|&(name, size)| (name, size, size))
@@ -451,7 +451,7 @@ mod tests {
     /// As [`ages`], with `(name, vmsize, filesize)` items, weighted by `size_by`.
     fn ages_by(
         items: &[(&str, usize, usize)],
-        blame: &Blame,
+        blame: &Blame<'_>,
         map: ColorMap,
         size_by: SizeBy,
     ) -> Vec<Option<f64>> {
