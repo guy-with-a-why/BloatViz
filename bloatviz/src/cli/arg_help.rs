@@ -103,8 +103,6 @@ where
     iter.into_iter().map(|(t, s)| (t.to_owned(), s))
 }
 
-//region Args
-
 pub(super) fn usage() -> StaticDoc {
     &[
         ("Usage", Style::Emphasis),
@@ -158,10 +156,6 @@ pub(super) fn footer() -> StaticDoc {
     #[cfg(not(feature = "color"))]
     return &[];
 }
-
-//endregion
-
-//region BloatyArgs
 
 pub(super) fn bloaty_path_help() -> StaticDoc {
     &[
@@ -246,10 +240,6 @@ pub(super) fn debug_file_help() -> StaticDoc {
         (" above for more information.", Style::Text),
     ]
 }
-
-//endregion
-
-//region StyleArgs
 
 pub(super) fn color_map_help() -> Doc {
     use crate::generate::ColorMap;
@@ -388,10 +378,6 @@ pub(super) fn theme_help() -> Doc {
         .collect();
     convert(v)
 }
-
-//endregion
-
-//region NamespaceArgs
 
 pub(super) fn size_by_help() -> Doc {
     use crate::style::SizeBy;
@@ -535,5 +521,3 @@ pub(super) fn exclude_help() -> StaticDoc {
         (" for full semantics.", Style::Text),
     ]
 }
-
-//endregion
