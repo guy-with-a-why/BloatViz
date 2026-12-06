@@ -2,7 +2,7 @@
 
 In addition the following environment variables can be used by the program:
 
-* `BZ_ERROR` — Set `BZ_ERROR=1` to receive more output on an error in `bloaty` 
+* `BV_ERROR` — Set `BV_ERROR=1` to receive more output on an error in `bloaty` 
 * `BLOATY_PATH` — Overrides the path to the `bloaty` executable to use
 
 ## Bloaty Options
@@ -60,7 +60,7 @@ In addition the following environment variables can be used by the program:
   * `special-characters` — Number of special characters in the node's name. ASCII punctuation, ASCII digits and all control characters are considered "special" characters
   * `vmsize` — Total VM size of the node and all its children
   * `filesize` — Total filesize of the node and all its children
-  * `totalsze` — Total (VM + file) size of the node and all it's children
+  * `totalsize` — Total (VM + file) size of the node and all it's children
 * `--no-name` — Do not include the diagram name
 * `--auto-name` — Automatically include a name based on the target binary (**Default**)
 * `--name=NAME` — Set a custom name value

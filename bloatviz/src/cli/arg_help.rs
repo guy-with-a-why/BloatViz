@@ -92,7 +92,7 @@ fn convert<S: AsRef<str>>(items: Vec<(S, Style)>) -> Doc {
     Doc::from(&*items)
 }
 
-/// Utility funciton to avoid having to put `.to_owned()` on literals when mixing
+/// Utility function to avoid having to put `.to_owned()` on literals when mixing
 /// 'static and dynamically-generated help strings.
 fn own<'a, II: IntoIterator<Item = (&'a str, Style)>>(
     iter: II,
@@ -281,7 +281,7 @@ pub(super) fn color_map_help() -> Doc {
 
                 ColorMap::Square => {
                     "Performs a rescale (as above), then squares each value.\n\n        \
-                    This has the effect of increacing contrast for high values while decreasing it \
+                    This has the effect of increasing contrast for high values while decreasing it \
                     \n\n        for low ones."
                 }
 

@@ -35,7 +35,7 @@ pub enum ColorMap {
     Rescale,
     /// Separate (non-linearly) each value such that all differences between adjacent values are equal.
     Uniform,
-    /// Perform a [rescale][Self::Rescale], followed by squaring each value. This has the effect of increacing contrast for high values while decreasing it for low ones.
+    /// Perform a [rescale][Self::Rescale], followed by squaring each value. This has the effect of increasing contrast for high values while decreasing it for low ones.
     Square,
     /// Perform a [rescale][Self::Rescale], followed by square rooting each value. This has the opposite effect of [`Square`][Self::Square].
     Sqrt,

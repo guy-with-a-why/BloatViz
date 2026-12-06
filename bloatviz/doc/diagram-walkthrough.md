@@ -12,7 +12,7 @@ $ ./out/bloatviz out/bloatviz bloatviz-1.svg
 
 This will read in the binary at `out/bloatviz` and generate an svg diagram at `bloatviz-1.svg`. The output we get looks like this:
 
- ![Initial output of BloatViz - Not too pretty...](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-1.svg " =685x617")
+ ![Initial output of BloatViz - Not too pretty...](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-1.svg)
  
  Well it's not that pretty to look at, and also has surprisingly little detail with only the sections being described (probably because the docker built binary is stripped!)
 
@@ -24,9 +24,9 @@ First lets add in more symbol information with the debug symbols. The `--debug-f
 $ ./out/bloatviz --debug-file=out/bloatviz.debuginfo --source=shortsymbols out/bloatviz bloatviz-2.svg
 ```
 
-The `shortsymbols` option corresponds to the [short demangle mode](https://raw.githubusercontent.com/coretechsecurity/bloatviz/refs/heads/main/bloatviz/doc/https://github.com/google/bloaty/blob/main/doc/using.md#data-sources) for `bloaty` which can be handy because it groups all generic template instantiations together, regardless of their parameters.
+The `shortsymbols` option corresponds to the [short demangle mode](https://github.com/google/bloaty/blob/main/doc/using.md#data-sources) for `bloaty` which can be handy because it groups all generic template instantiations together, regardless of their parameters.
 
- ![Debug output of BloatViz - More to work with but still not very pretty](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-2.svg " =685x617")
+ ![Debug output of BloatViz - More to work with but still not very pretty](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-2.svg)
 
 Now we have much more output to work with! Although the diagram is much more of a jumbled mess than before!
 
@@ -40,7 +40,7 @@ To fix this we need to structure the symbols by namespaces. We can use the `--sp
 
 Since `bloatviz` uses a mix of C/C++ and Rust, lets use `::` and then `_` for our namespacing.
 
- ![Namespaced output of BloatViz - More organised but still very noisy!](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-3.svg " =685x617")
+ ![Namespaced output of BloatViz - More organised but still very noisy!](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-3.svg)
  
  This has definitely organised our output much better! Although the colouring is still random, and there's lots of noise from things from perhaps we don't want to look at?
 
@@ -58,7 +58,7 @@ We can filter the output to the namespaces of interest using the `--namespace` o
 
 Here I've just listed out a few interesting namespaces to look at, note that the `-X` option overrides the `-N` option, so we can exclude nested namespaces of included ones as well.
 
- ![Filtered BloatViz Output - More interesting, but not that visually pleasing still!](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-4.svg " =685x617")
+ ![Filtered BloatViz Output - More interesting, but not that visually pleasing still!](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-4.svg)
  
  Now we can look more in detail at some of the more interesting namespaces. Although the diagram is still a jumble of random colours, we could perhaps make it more visually pleasing to look at.
 
@@ -84,7 +84,7 @@ $ ./out/bloatviz \
 
 There are many options for the theme, colour by and colour map, see the help output for full details. The `red-yellow-blue mode` is hopefully self explanatory, the `characters` mode colours by the length of the symbol name, and the `sqrt` mapping rescales the gradient to the range of values and then square roots the values. 
 
-![Coloured output of BloatViz](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-5.svg " =856x770")
+![Coloured output of BloatViz](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-5.svg)
 
 ## Naming the Diagram
 
@@ -103,9 +103,9 @@ $ ./out/bloatviz \
   ./out/bloatviz bloatviz-5.svg
 ```
 
- ![](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-6.svg " =813x732")
+ ![](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-6.svg)
 
-and there we it, our final diagram! Of course there are plenty of other options for all the configuration switches, so feel free to experiment with what works best for you.
+and there we have it, our final diagram! Of course there are plenty of other options for all the configuration switches, so feel free to experiment with what works best for you.
 
 ## Additional Command Line Options
 
