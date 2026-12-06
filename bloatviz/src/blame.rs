@@ -22,14 +22,13 @@ pub struct Commit {
     pub summary: String,
 }
 
-impl Commit {
-    /// The commit's date, abbreviated id and summary on one line.
-    #[must_use]
-    pub fn describe(&self) -> String {
+/// The commit's date, abbreviated id and summary on one line.
+impl std::fmt::Display for Commit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.id.bytes().all(|b| b == b'0') {
-            return format!("{} not committed yet", date(self.time));
+            return write!(f, "{} not committed yet", date(self.time));
         }
-        format!("{} {} {}", date(self.time), self.id, self.summary)
+        write!(f, "{} {} {}", date(self.time), self.id, self.summary)
     }
 }
 
@@ -364,7 +363,7 @@ mod tests {
             id: "0000000".to_owned(),
             summary: "Version of f from f".to_owned(),
         };
-        assert_eq!(commit.describe(), "1970-01-01 not committed yet");
+        assert_eq!(commit.to_string(), "1970-01-01 not committed yet");
     }
 
     #[test]
@@ -466,7 +465,7 @@ mod tests {
             blame
                 .get("a.rs:2")
                 .unwrap()
-                .describe()
+                .to_string()
                 .starts_with("1970-01-02 ")
         );
         assert!(blame.get("a.rs:9").is_none());

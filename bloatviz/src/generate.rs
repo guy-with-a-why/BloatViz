@@ -231,7 +231,7 @@ impl<'a> Generator<'a> {
                 })
                 .pipe(
                     |group| match self.blame.and_then(|b| b.get(item.other().0.full())) {
-                        Some(commit) => group.set("x-sv-blame", commit.describe()),
+                        Some(commit) => group.set("x-sv-blame", commit.to_string()),
                         None => group,
                     },
                 )
