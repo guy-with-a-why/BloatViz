@@ -332,6 +332,11 @@ pub(super) fn color_by_help() -> Doc {
                 ColorBy::Vmsize => "The total VM size of the node and all its children.",
                 ColorBy::Filesize => "The total filesize of the node and all its children.",
                 ColorBy::Totalsize => "The total (VM + file) size of the node and all its children.",
+                ColorBy::Age => {
+                    "When git last changed the source lines behind the node's bytes.\n\n        \
+                    Needs `-d inlines` and a checkout (see `--repo`). Grey nodes have no tracked\n\n        \
+                    lines. Without `--theme`, uses viridis: dark is old, yellow is new."
+                },
             };
             std::iter::empty()
                 .chain([

@@ -25,6 +25,8 @@ pub enum ColorBy {
     Filesize,
     /// The VM plus file size of the box and everything inside it.
     Totalsize,
+    /// When the source lines behind the box's bytes were last changed, weighted by size.
+    Age,
 }
 
 /// What sets each box's area.
