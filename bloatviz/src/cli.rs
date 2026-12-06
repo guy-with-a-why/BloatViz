@@ -417,11 +417,8 @@ mod test {
         heads
             .flat_map(words)
             .filter(|word| {
-                word.strip_prefix("--")
-                    .is_some_and(|name| name.starts_with(|c: char| c.is_ascii_lowercase()))
-                    || (word.len() == 2
-                        && word.starts_with('-')
-                        && word.as_bytes()[1].is_ascii_alphabetic())
+                matches!(word.as_bytes(), [b'-', b'-', c, ..] if c.is_ascii_lowercase())
+                    || matches!(word.as_bytes(), [b'-', c] if c.is_ascii_alphabetic())
             })
             .collect()
     }
