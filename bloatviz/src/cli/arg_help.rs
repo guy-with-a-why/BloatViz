@@ -520,7 +520,7 @@ pub(super) fn namespace_help() -> StaticDoc {
         (
             " is specified at least once, then only explicitly included namespaces will be searched. \
             Otherwise, all namespaces will be searched.\n\n \n\nExclusions take priority over inclusions: \
-            any namespace that has been explicity excluded will not show up in the output, regardless \
+            any namespace that has been explicitly excluded will not show up in the output, regardless \
             of whether it (or any parent/child namespaces) have been explicitly included.",
             Style::Text,
         ),
