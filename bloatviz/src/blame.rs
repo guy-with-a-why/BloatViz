@@ -5,8 +5,12 @@
 
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
+    num::NonZero,
+    panic,
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+    thread,
 };
 
 use thiserror::Error;
@@ -96,9 +100,28 @@ impl<'l> Blame<'l> {
             .canonicalize()
             .map_err(|e| BlameError::Repo(repo.to_owned(), e))?;
         let mut files = Files::new(&root)?;
+        let places = labels
+            .into_iter()
+            .map(|label| (label, files.place(label)))
+            .collect::<Vec<_>>();
+        let texts = in_parallel(&files.paths, |path| {
+            run_git(&root, &["blame", "--porcelain"], Some(path))
+        });
         let mut blame = Self::default();
-        for label in labels {
-            let found = files.find(label, &mut blame.commits)?;
+        let mut ids = HashMap::new();
+        let lines = texts
+            .into_iter()
+            .map(|text| Ok(parse_porcelain(&text?, &mut blame.commits, &mut ids)))
+            .collect::<Result<Vec<_>, BlameError>>()?;
+        for (label, place) in places {
+            let found = match place {
+                Place::Line { file, line } => lines[file]
+                    .get(line - 1)
+                    .copied()
+                    .flatten()
+                    .map_or(Found::NoLine, Found::Commit),
+                Place::Settled(found) => found,
+            };
             blame.labels.insert(label, found);
         }
         Ok(blame)
@@ -181,14 +204,14 @@ fn split_label(label: &str) -> Option<(&str, usize)> {
     Some((path, line))
 }
 
-/// The files labels name, each blamed once, however many ways labels spell its path.
+/// The files labels name, each listed once, however many ways labels spell its path.
 struct Files<'r, 'l> {
     root: &'r Path,
     tracked: HashSet<PathBuf>,
     by_path: HashMap<&'l str, File>,
     by_file: HashMap<PathBuf, usize>,
-    blamed: Vec<Vec<Option<usize>>>,
-    ids: HashMap<String, usize>,
+    /// The tracked files to blame, relative to `root`.
+    paths: Vec<PathBuf>,
 }
 
 impl<'r, 'l> Files<'r, 'l> {
@@ -203,60 +226,96 @@ impl<'r, 'l> Files<'r, 'l> {
             tracked,
             by_path: HashMap::new(),
             by_file: HashMap::new(),
-            blamed: Vec::new(),
-            ids: HashMap::new(),
+            paths: Vec::new(),
         })
     }
 
-    /// What blame finds for `label`, adding new commits to `commits`.
-    fn find(&mut self, label: &'l str, commits: &mut Vec<Commit>) -> Result<Found, BlameError> {
+    /// Where `label` points, adding its file to [`Files::paths`] if it needs blaming.
+    fn place(&mut self, label: &'l str) -> Place {
         let Some((path, line)) = split_label(label) else {
-            return Ok(Found::NotALine);
+            return Place::Settled(Found::NotALine);
         };
-        Ok(match self.file(path, commits)? {
-            File::Untracked => Found::Untracked,
-            File::OutsideCheckout => Found::OutsideCheckout,
-            File::Blamed(i) => self.blamed[i]
-                .get(line - 1)
-                .copied()
-                .flatten()
-                .map_or(Found::NoLine, Found::Commit),
-        })
+        match self.file(path) {
+            File::Untracked => Place::Settled(Found::Untracked),
+            File::OutsideCheckout => Place::Settled(Found::OutsideCheckout),
+            File::Tracked(file) => Place::Line { file, line },
+        }
     }
 
-    fn file(&mut self, path: &'l str, commits: &mut Vec<Commit>) -> Result<File, BlameError> {
+    fn file(&mut self, path: &'l str) -> File {
         if let Some(&file) = self.by_path.get(path) {
-            return Ok(file);
+            return file;
         }
         let file = match resolve(self.root, path) {
             None => File::OutsideCheckout,
             Some(rel) if !self.tracked.contains(&rel) => File::Untracked,
-            Some(rel) => File::Blamed(self.blame(rel, commits)?),
+            Some(rel) => File::Tracked(match self.by_file.entry(rel) {
+                Entry::Occupied(e) => *e.get(),
+                Entry::Vacant(e) => {
+                    self.paths.push(e.key().clone());
+                    *e.insert(self.paths.len() - 1)
+                }
+            }),
         };
         self.by_path.insert(path, file);
-        Ok(file)
+        file
     }
+}
 
-    fn blame(&mut self, file: PathBuf, commits: &mut Vec<Commit>) -> Result<usize, BlameError> {
-        match self.by_file.entry(file) {
-            Entry::Occupied(e) => Ok(*e.get()),
-            Entry::Vacant(e) => {
-                let text = run_git(self.root, &["blame", "--porcelain"], Some(e.key()))?;
-                self.blamed
-                    .push(parse_porcelain(&text, commits, &mut self.ids));
-                Ok(*e.insert(self.blamed.len() - 1))
-            }
-        }
-    }
+/// Where a label points, before blame runs.
+enum Place {
+    /// A line of the file at this index in [`Files::paths`].
+    Line { file: usize, line: usize },
+    /// Blame has nothing to say about it.
+    Settled(Found),
 }
 
 /// Where a label's path leads.
 #[derive(Debug, Clone, Copy)]
 enum File {
-    /// The index of its lines in [`Files::blamed`].
-    Blamed(usize),
+    /// The index of the file in [`Files::paths`].
+    Tracked(usize),
     Untracked,
     OutsideCheckout,
+}
+
+/// At most this many `git blame` processes run at once.
+const WORKERS: usize = 8;
+
+/// `job` applied to each item, a few items at a time, in the items' order.
+fn in_parallel<T: Sync, R: Send>(items: &[T], job: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let workers = thread::available_parallelism()
+        .map_or(1, NonZero::get)
+        .min(WORKERS)
+        .min(items.len());
+    let next = AtomicUsize::new(0);
+    let mut results = items.iter().map(|_| None).collect::<Vec<_>>();
+    thread::scope(|scope| {
+        let handles = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(i) else { break };
+                        done.push((i, job(item)));
+                    }
+                    done
+                })
+            })
+            .collect::<Vec<_>>();
+        for handle in handles {
+            match handle.join() {
+                Ok(done) => {
+                    for (i, result) in done {
+                        results[i] = Some(result);
+                    }
+                }
+                Err(payload) => panic::resume_unwind(payload),
+            }
+        }
+    });
+    results.into_iter().flatten().collect()
 }
 
 /// `path` relative to `root`, after resolving symlinks, `.` and `..`, if it exists under `root`.
@@ -460,6 +519,22 @@ mod tests {
         assert_eq!(date(1_733_443_200 + 86_399), "2024-12-06");
     }
 
+    #[test]
+    fn parallel_results_keep_the_items_order() {
+        let items = (0..100).collect::<Vec<u64>>();
+        let squares = in_parallel(&items, |n| n * n);
+        assert_eq!(squares, items.iter().map(|n| n * n).collect::<Vec<_>>());
+        assert!(in_parallel(&[] as &[u8], |_| ()).is_empty());
+    }
+
+    #[test]
+    #[should_panic(expected = "job 7")]
+    fn a_panicking_job_panics_the_caller() {
+        in_parallel(&(0..20).collect::<Vec<_>>(), |&n| {
+            assert_ne!(n, 7, "job {n}")
+        });
+    }
+
     /// A git repository in a temporary directory, removed when dropped.
     struct Repo(PathBuf);
 
@@ -506,10 +581,12 @@ mod tests {
         let repo = Repo::new("blame");
         repo.commit("a.rs", "one\ntwo\n", "first", "@100 +0000");
         repo.commit("a.rs", "one\nTWO\n", "second", "@86500 +0000");
+        repo.commit("b.rs", "three\n", "third", "@172900 +0000");
         std::fs::write(repo.0.join("untracked.rs"), "x\n").unwrap();
 
         let labels = [
             "a.rs:1",
+            "b.rs:1",
             "a.rs:2",
             "a.rs:9",
             "untracked.rs:1",
@@ -519,6 +596,7 @@ mod tests {
         let blame = Blame::load(&repo.0, labels).unwrap();
 
         assert_eq!(blame.get("a.rs:1").unwrap().summary, "first");
+        assert_eq!(blame.get("b.rs:1").unwrap().summary, "third");
         assert!(
             blame
                 .get("a.rs:2")
