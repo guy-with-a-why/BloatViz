@@ -37,6 +37,14 @@ This writes `myapp.svg` to the current directory. The options most binaries need
 
 `bloatviz --help --help` and the [argument reference](https://github.com/guy-with-a-why/BloatViz/blob/main/bloatviz/doc/arg-reference.md) cover every option. The [walkthrough](https://github.com/guy-with-a-why/BloatViz/blob/main/bloatviz/doc/diagram-walkthrough.md) builds a full diagram step by step.
 
+`--color-by age` colours each box by when git last changed the source lines behind its bytes, weighted by size. It needs `--source=inlines`, a binary with debug info and the checkout it was built from, which `--repo` names:
+
+```sh
+bloatviz --source=inlines --split-on=/ --split-on=: --color-by age --repo . target/release/myapp
+```
+
+Dark boxes hold old code and yellow ones new. Grey boxes have no line git tracks, such as the standard library or untracked files. Hover a single line to see the commit that last changed it.
+
 BloatViz is tested mainly on `x86_64-unknown-linux-gnu`. On macOS, generate debug info with `dsymutil` and pass the `.dSYM` with `--debug-file`.
 
 ## Contributing
