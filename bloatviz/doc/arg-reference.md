@@ -71,7 +71,7 @@ In addition the following environment variables can be used by the program:
   * `totalsize` — **Default** — Total (VM + file) size of the node and its children
   * `vmsize` — Total VM size of the node and its children
   * `filesize` — Total filesize of the node and its children
-* `-n`, `--split-on=SEP` — What to treat as a separator between namespaces. This can be repeated, where namespace splits are done in argument order. Typical values for different languages:
+* `-n`, `--split-on=SEP` — What to treat as a separator between namespaces. This can be repeated, where namespace splits are done in argument order. A separator inside `<…>` or right before one doesn't split, so `<Vec::<u8> as Debug>::fmt` splits on `::` into `<Vec::<u8> as Debug>` and `fmt`. Typical values for different languages:
   * C symbols: project specific but `_` is frequently used
   * C++/Rust symbols: Typically `::`
   * Rust compileunits: `/`

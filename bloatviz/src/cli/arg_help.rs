@@ -456,7 +456,20 @@ pub(super) fn split_on_help() -> StaticDoc {
         (
             "; the former will create empty namespaces from consecutive colons in the first pass \
             and not split anything in the second path, while the latter will not create those empty \
-            namespaces.\n\n \n\nBest choices for this option will depend on the ",
+            namespaces.\n\nA separator inside ",
+            Style::Text,
+        ),
+        ("<…>", Style::Literal),
+        (" or right before one doesn't split, so ", Style::Text),
+        ("<Vec::<u8> as Debug>::fmt", Style::Literal),
+        (" splits on ", Style::Text),
+        ("::", Style::Metavar),
+        (" into ", Style::Text),
+        ("<Vec::<u8> as Debug>", Style::Literal),
+        (" and ", Style::Text),
+        ("fmt", Style::Literal),
+        (
+            ".\n\n \n\nBest choices for this option will depend on the ",
             Style::Text,
         ),
         ("language", Style::Emphasis),
