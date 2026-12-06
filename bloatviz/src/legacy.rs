@@ -31,7 +31,7 @@ pub(crate) fn clean(name: &str) -> Cow<'_, str> {
             rest = &rest[1..];
         } else if let Some(after) = rest.strip_prefix('$')
             && let Some((code, after)) = after.split_once('$')
-            && let Some(decoded) = escape(code)
+            && let Some(decoded) = unescape(code)
         {
             out.push(decoded);
             rest = after;
@@ -46,7 +46,7 @@ pub(crate) fn clean(name: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-fn escape(code: &str) -> Option<char> {
+fn unescape(code: &str) -> Option<char> {
     Some(match code {
         "SP" => '@',
         "BP" => '*',
