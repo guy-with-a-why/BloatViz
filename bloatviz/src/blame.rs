@@ -36,15 +36,43 @@ impl std::fmt::Display for Commit {
 #[derive(Debug, Clone, Default)]
 pub struct Blame<'l> {
     commits: Vec<Commit>,
-    labels: HashMap<&'l str, usize>,
+    labels: HashMap<&'l str, Found>,
+}
+
+/// What blame found for one label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Origin<'b> {
+    /// The commit that last changed the line.
+    Commit(&'b Commit),
+    /// The file is in the checkout, but git doesn't track it.
+    Untracked,
+    /// The path doesn't exist under the checkout.
+    OutsideCheckout,
+    /// The file has no such line, or git couldn't date the commit behind it.
+    NoLine,
+    /// The label isn't `path:line` with a line above 0.
+    NotALine,
+    /// The label wasn't passed to [`Blame::load`].
+    Unknown,
+}
+
+/// [`Origin`], with the commit as an index into [`Blame::commits`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Found {
+    Commit(usize),
+    Untracked,
+    OutsideCheckout,
+    NoLine,
+    NotALine,
 }
 
 impl<'l> Blame<'l> {
-    /// Blames every `path:line` label whose path is a file tracked in the checkout at `repo`.
+    /// Blames every `path:line` label whose path is a file tracked in the checkout at `repo`, and
+    /// records why the others weren't.
     ///
     /// A relative path is taken from `repo`. An absolute one counts only if it lies under `repo`.
-    /// Labels of other forms, line 0, and paths outside the checkout or untracked by git are
-    /// skipped. Fails if `git ls-files`, or `git blame` on a tracked file, fails.
+    /// Fails if `git ls-files`, or `git blame` on a tracked file, fails.
     pub fn load(
         repo: &Path,
         labels: impl IntoIterator<Item = &'l str>,
@@ -70,29 +98,38 @@ impl<'l> Blame<'l> {
         let mut files = Files::new(&root)?;
         let mut blame = Self::default();
         for label in labels {
-            let Some((path, line)) = split_label(label) else {
-                continue;
-            };
-            let Some(lines) = files.lines(path, &mut blame.commits)? else {
-                continue;
-            };
-            if let Some(&Some(commit)) = lines.get(line - 1) {
-                blame.labels.insert(label, commit);
-            }
+            let found = files.find(label, &mut blame.commits)?;
+            blame.labels.insert(label, found);
         }
         Ok(blame)
+    }
+
+    /// What blame found for `label`.
+    #[must_use]
+    pub fn origin(&self, label: &str) -> Origin<'_> {
+        match self.labels.get(label) {
+            Some(Found::Commit(i)) => Origin::Commit(&self.commits[*i]),
+            Some(Found::Untracked) => Origin::Untracked,
+            Some(Found::OutsideCheckout) => Origin::OutsideCheckout,
+            Some(Found::NoLine) => Origin::NoLine,
+            Some(Found::NotALine) => Origin::NotALine,
+            None => Origin::Unknown,
+        }
     }
 
     /// The commit behind `label`, if it was blamed.
     #[must_use]
     pub fn get(&self, label: &str) -> Option<&Commit> {
-        self.labels.get(label).map(|&i| &self.commits[i])
+        match self.origin(label) {
+            Origin::Commit(commit) => Some(commit),
+            _ => None,
+        }
     }
 
     /// Whether no label was blamed.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.labels.is_empty()
+        !self.labels.values().any(|f| matches!(f, Found::Commit(_)))
     }
 }
 
@@ -102,7 +139,9 @@ impl<'l> Blame<'l> {
     pub(crate) fn from_times(labels: &[(&'l str, i64)]) -> Self {
         let mut blame = Self::default();
         for &(label, time) in labels {
-            blame.labels.insert(label, blame.commits.len());
+            blame
+                .labels
+                .insert(label, Found::Commit(blame.commits.len()));
             blame.commits.push(Commit {
                 time,
                 id: format!("{:07}", blame.commits.len()),
@@ -146,7 +185,7 @@ fn split_label(label: &str) -> Option<(&str, usize)> {
 struct Files<'r, 'l> {
     root: &'r Path,
     tracked: HashSet<PathBuf>,
-    by_path: HashMap<&'l str, Option<usize>>,
+    by_path: HashMap<&'l str, File>,
     by_file: HashMap<PathBuf, usize>,
     blamed: Vec<Vec<Option<usize>>>,
     ids: HashMap<String, usize>,
@@ -169,24 +208,33 @@ impl<'r, 'l> Files<'r, 'l> {
         })
     }
 
-    /// Each line's index into `commits` for the tracked file at `path`, adding new commits.
-    fn lines(
-        &mut self,
-        path: &'l str,
-        commits: &mut Vec<Commit>,
-    ) -> Result<Option<&[Option<usize>]>, BlameError> {
-        let index = match self.by_path.get(path) {
-            Some(&index) => index,
-            None => {
-                let index = match resolve(self.root, path).filter(|f| self.tracked.contains(f)) {
-                    Some(file) => Some(self.blame(file, commits)?),
-                    None => None,
-                };
-                self.by_path.insert(path, index);
-                index
-            }
+    /// What blame finds for `label`, adding new commits to `commits`.
+    fn find(&mut self, label: &'l str, commits: &mut Vec<Commit>) -> Result<Found, BlameError> {
+        let Some((path, line)) = split_label(label) else {
+            return Ok(Found::NotALine);
         };
-        Ok(index.map(|i| self.blamed[i].as_slice()))
+        Ok(match self.file(path, commits)? {
+            File::Untracked => Found::Untracked,
+            File::OutsideCheckout => Found::OutsideCheckout,
+            File::Blamed(i) => self.blamed[i]
+                .get(line - 1)
+                .copied()
+                .flatten()
+                .map_or(Found::NoLine, Found::Commit),
+        })
+    }
+
+    fn file(&mut self, path: &'l str, commits: &mut Vec<Commit>) -> Result<File, BlameError> {
+        if let Some(&file) = self.by_path.get(path) {
+            return Ok(file);
+        }
+        let file = match resolve(self.root, path) {
+            None => File::OutsideCheckout,
+            Some(rel) if !self.tracked.contains(&rel) => File::Untracked,
+            Some(rel) => File::Blamed(self.blame(rel, commits)?),
+        };
+        self.by_path.insert(path, file);
+        Ok(file)
     }
 
     fn blame(&mut self, file: PathBuf, commits: &mut Vec<Commit>) -> Result<usize, BlameError> {
@@ -200,6 +248,15 @@ impl<'r, 'l> Files<'r, 'l> {
             }
         }
     }
+}
+
+/// Where a label's path leads.
+#[derive(Debug, Clone, Copy)]
+enum File {
+    /// The index of its lines in [`Files::blamed`].
+    Blamed(usize),
+    Untracked,
+    OutsideCheckout,
 }
 
 /// `path` relative to `root`, after resolving symlinks, `.` and `..`, if it exists under `root`.
@@ -456,6 +513,7 @@ mod tests {
             "a.rs:2",
             "a.rs:9",
             "untracked.rs:1",
+            "nowhere.rs:1",
             "[section .text]",
         ];
         let blame = Blame::load(&repo.0, labels).unwrap();
@@ -468,8 +526,12 @@ mod tests {
                 .to_string()
                 .starts_with("1970-01-02 ")
         );
+        assert_eq!(blame.origin("a.rs:9"), Origin::NoLine);
+        assert_eq!(blame.origin("untracked.rs:1"), Origin::Untracked);
+        assert_eq!(blame.origin("nowhere.rs:1"), Origin::OutsideCheckout);
+        assert_eq!(blame.origin("[section .text]"), Origin::NotALine);
+        assert_eq!(blame.origin("never.rs:1"), Origin::Unknown);
         assert!(blame.get("a.rs:9").is_none());
-        assert!(blame.get("untracked.rs:1").is_none());
         assert!(!blame.is_empty());
     }
 
