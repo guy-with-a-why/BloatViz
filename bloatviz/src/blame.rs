@@ -34,18 +34,18 @@ impl std::fmt::Display for Commit {
 
 /// The commit behind each `path:line` label that `git blame` could account for.
 #[derive(Debug, Clone, Default)]
-pub struct Blame {
+pub struct Blame<'l> {
     commits: Vec<Commit>,
-    labels: HashMap<String, usize>,
+    labels: HashMap<&'l str, usize>,
 }
 
-impl Blame {
+impl<'l> Blame<'l> {
     /// Blames every `path:line` label whose path is a file tracked in the checkout at `repo`.
     ///
     /// A relative path is taken from `repo`. An absolute one counts only if it lies under `repo`.
     /// Labels of other forms, line 0, and paths outside the checkout or untracked by git are
     /// skipped. Fails if `git ls-files`, or `git blame` on a tracked file, fails.
-    pub fn load<'l>(
+    pub fn load(
         repo: &Path,
         labels: impl IntoIterator<Item = &'l str>,
     ) -> Result<Self, BlameError> {
@@ -77,7 +77,7 @@ impl Blame {
                 continue;
             };
             if let Some(&Some(commit)) = lines.get(line - 1) {
-                blame.labels.insert(label.to_owned(), commit);
+                blame.labels.insert(label, commit);
             }
         }
         Ok(blame)
@@ -97,12 +97,12 @@ impl Blame {
 }
 
 #[cfg(test)]
-impl Blame {
+impl<'l> Blame<'l> {
     /// Blames each label on its own commit, made at the given time.
-    pub(crate) fn from_times(labels: &[(&str, i64)]) -> Self {
+    pub(crate) fn from_times(labels: &[(&'l str, i64)]) -> Self {
         let mut blame = Self::default();
         for &(label, time) in labels {
-            blame.labels.insert(label.to_owned(), blame.commits.len());
+            blame.labels.insert(label, blame.commits.len());
             blame.commits.push(Commit {
                 time,
                 id: format!("{:07}", blame.commits.len()),
