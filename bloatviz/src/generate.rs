@@ -319,10 +319,16 @@ fn segments<'s, 'o: 's>(name: &'s str, split_on: &'o [String]) -> impl Iterator<
 ///
 /// A name whose brackets don't balance, such as C++'s `operator<`, splits on every `separator`.
 fn split_outside_angles<'s>(name: &'s str, separator: &str) -> Vec<&'s str> {
-    if separator.is_empty() || !angles_balance(name) {
-        return name.split(separator).collect();
+    split_balanced(name, separator.as_bytes()).unwrap_or_else(|| name.split(separator).collect())
+}
+
+/// Splits as [`split_outside_angles`] does, or returns `None` for an empty `separator` or a name
+/// whose brackets don't balance.
+fn split_balanced<'s>(name: &'s str, separator: &[u8]) -> Option<Vec<&'s str>> {
+    if separator.is_empty() {
+        return None;
     }
-    let (bytes, separator) = (name.as_bytes(), separator.as_bytes());
+    let bytes = name.as_bytes();
     let mut parts = Vec::new();
     let (mut depth, mut start, mut i) = (0, 0, 0);
     while i < bytes.len() {
@@ -336,27 +342,18 @@ fn split_outside_angles<'s>(name: &'s str, separator: &str) -> Vec<&'s str> {
             continue;
         }
         depth += angle_step(bytes, i);
+        if depth < 0 {
+            return None;
+        }
         i += 1;
     }
     parts.push(&name[start..]);
-    parts
+    (depth == 0).then_some(parts)
 }
 
 /// Whether `rest` opens generic arguments, as in `Vec::<u8>`, rather than an `<impl …>` segment.
 fn opens_turbofish(rest: &[u8]) -> bool {
     rest.starts_with(b"<") && !rest.starts_with(b"<impl ")
-}
-
-fn angles_balance(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    let mut depth = 0;
-    for i in 0..bytes.len() {
-        depth += angle_step(bytes, i);
-        if depth < 0 {
-            return false;
-        }
-    }
-    depth == 0
 }
 
 /// How the byte at `i` changes the `<…>` depth. The `>` of `->` closes nothing.
