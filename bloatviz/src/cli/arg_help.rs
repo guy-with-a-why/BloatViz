@@ -502,7 +502,20 @@ pub(super) fn namespace_help() -> StaticDoc {
         ("--namespace", Style::Literal),
         (" and ", Style::Text),
         ("--exclude", Style::Literal),
-        (" can be specified multiple times.\n\nIf ", Style::Text),
+        (
+            " can be specified multiple times.\n\nA value is split on ",
+            Style::Text,
+        ),
+        ("--split-on", Style::Literal),
+        (
+            " and matches the names that begin with those whole segments. A value ending in ",
+            Style::Text,
+        ),
+        ("*", Style::Literal),
+        (
+            " matches the names that start with the text before it.\n\nIf ",
+            Style::Text,
+        ),
         ("--namespace", Style::Literal),
         (
             " is specified at least once, then only explicitly included namespaces will be searched. \

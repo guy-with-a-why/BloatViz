@@ -32,7 +32,7 @@ This writes `myapp.svg` to the current directory. The options most binaries need
 
 - `--source` picks what bloaty reports. `shortsymbols` groups C++ template instances. Symbol sources need debug info, so pass `--debug-file` for a stripped binary.
 - `--split-on` splits names into namespaces. Use `::` for Rust and C++. Repeat it to split further.
-- `-N` and `-X` keep or drop namespaces.
+- `-N` and `-X` keep or drop namespaces by whole segments. End one with `*` to match a prefix, as in `-N '[section*'`.
 - `--size-by`, `--color-by`, `--theme` and `--map-colors` change how boxes are sized and coloured.
 
 `bloatviz --help --help` and the [argument reference](https://github.com/guy-with-a-why/BloatViz/blob/main/bloatviz/doc/arg-reference.md) cover every option. The [walkthrough](https://github.com/guy-with-a-why/BloatViz/blob/main/bloatviz/doc/diagram-walkthrough.md) builds a full diagram step by step.

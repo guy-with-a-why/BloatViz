@@ -46,11 +46,11 @@ Since `bloatviz` uses a mix of C/C++ and Rust, lets use `::` and then `_` for ou
 
 ## Filtering the Output
 
-We can filter the output to the namespaces of interest using the `--namespace` or `-N` switch to specifically include certain namespace(s), in addition we can exclude any using the `--exclude` or `-X` switch.
+We can filter the output to the namespaces of interest using the `--namespace` or `-N` switch to specifically include certain namespace(s), in addition we can exclude any using the `--exclude` or `-X` switch. Each one matches whole namespaces, and a trailing `*` matches a prefix instead, so `-N "_*"` keeps every name that starts with an underscore.
 
 ```bash
 ./out/bloatviz \
-  -N google -N bloaty -N std -N core -N re2 -N absl -N bloatviz -N "_" -N insn -X insns \
+  -N google -N bloaty -N std -N core -N re2 -N absl -N bloatviz -N "_*" -N insn \
   --split-on=:: --split-on=_ \
   --debug-file=out/bloatviz.debuginfo \
   --source=shortsymbols ./out/bloatviz bloatviz-4.svg
@@ -75,7 +75,7 @@ $ ./out/bloatviz \
   --theme=red-yellow-blue \
   --color-by=characters \
   --map-colors=sqrt \
-  -N google -N bloaty -N std -N core -N re2 -N absl -N bloatviz -N "_" \
+  -N google -N bloaty -N std -N core -N re2 -N absl -N bloatviz -N "_*" \
   --split-on=:: --split-on=_ \
   --debug-file=out/bloatviz.debuginfo \
   --source=shortsymbols \
@@ -96,7 +96,7 @@ $ ./out/bloatviz \
   --theme=red-yellow-blue \
   --color-by=characters \
   --map-colors=sqrt \
-  -N google -N bloaty -N std -N core -N re2 -N absl -N bloatviz -N "_" \
+  -N google -N bloaty -N std -N core -N re2 -N absl -N bloatviz -N "_*" \
   --split-on=:: --split-on=_ \
   --debug-file=out/bloatviz.debuginfo \
   --source=shortsymbols \

@@ -79,7 +79,7 @@ In addition the following environment variables can be used by the program:
 * `-m`, `--max-depth=NUM` — Ignore symbols deeper than this
 * `-N`, `--namespace=NS` — Include only listed namespaces. 
 * `-X`, `--exclude=NS` — Ignore specific namespaces
-* Both `--namespace` and `--exclude` can be specified multiple times. If `--namespace` is specified at least once, then only explicitly included namespaces will be searched. Exclusions take priority over inclusions, so any explicitly excluded namespace will not be included, even if their parents or children have been explicitly included.
+* Both `--namespace` and `--exclude` can be specified multiple times. `NS` is split on `--split-on` and matches the names that begin with those whole segments, so `std` doesn't match `stdio_init`. An `NS` ending in `*` matches the names that start with the text before it. If `--namespace` is specified at least once, then only explicitly included namespaces will be searched. Exclusions take priority over inclusions, so any explicitly excluded namespace will not be included, even if their parents or children have been explicitly included.
 
 ## Positional Arguments
 
