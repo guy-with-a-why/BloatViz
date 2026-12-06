@@ -24,7 +24,7 @@ First lets add in more symbol information with the debug symbols. The `--debug-f
 $ ./out/bloatviz --debug-file=out/bloatviz.debuginfo --source=shortsymbols out/bloatviz bloatviz-2.svg
 ```
 
-The `shortsymbols` option corresponds to the [short demangle mode](https://raw.githubusercontent.com/coretechsecurity/bloatviz/refs/heads/main/bloatviz/doc/https://github.com/google/bloaty/blob/main/doc/using.md#data-sources) for `bloaty` which can be handy because it groups all generic template instantiations together, regardless of their parameters.
+The `shortsymbols` option corresponds to the [short demangle mode](https://github.com/google/bloaty/blob/main/doc/using.md#data-sources) for `bloaty` which can be handy because it groups all generic template instantiations together, regardless of their parameters.
 
  ![Debug output of BloatViz - More to work with but still not very pretty](https://github.com/CoreTechSecurity/BloatViz/blob/main/bloatviz/doc/images/stage-2.svg " =685x617")
 
