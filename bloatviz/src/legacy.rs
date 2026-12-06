@@ -2,22 +2,24 @@
 
 use std::borrow::Cow;
 
-/// Drops the trailing `::h<16 hex digits>` hash of a legacy Rust name.
+/// Returns the name before a trailing `::h<16 hex digits>` hash, if it has one.
 ///
-/// Instances of one generic function differ only by this hash.
-fn without_hash(name: &str) -> &str {
+/// Every legacy Rust name ends in this hash, and instances of one generic function differ only by it.
+fn without_hash(name: &str) -> Option<&str> {
     name.rsplit_once("::h")
         .filter(|(_, hash)| {
             hash.len() == 16 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         })
-        .map_or(name, |(path, _)| path)
+        .map(|(path, _)| path)
 }
 
 /// Reads a legacy Rust name: drops its hash, decodes its `$..$` escapes and turns `..` back into `::`.
 ///
-/// Other names come back as they are.
+/// A name without the hash comes back as it is.
 pub(crate) fn clean(name: &str) -> Cow<'_, str> {
-    let name = without_hash(name);
+    let Some(name) = without_hash(name) else {
+        return Cow::Borrowed(name);
+    };
     if !name.contains('$') {
         return Cow::Borrowed(name);
     }
@@ -68,6 +70,10 @@ fn escape(code: &str) -> Option<char> {
 mod tests {
     use super::clean;
 
+    fn legacy(path: &str) -> String {
+        clean(&format!("{path}::h0123456789abcdef")).into_owned()
+    }
+
     #[test]
     fn plain_names_are_untouched() {
         for name in [
@@ -75,6 +81,8 @@ mod tests {
             "[section .text]",
             "a..b",
             "std::vec::Vec<u8>",
+            "a$LT$b",
+            "f$x(char const*, ...)",
         ] {
             assert_eq!(clean(name), name);
         }
@@ -101,6 +109,7 @@ mod tests {
             "a::h3CF32929B81A176F",
             "a::h3cf32929b81a176g",
             "h3cf32929b81a176f",
+            "a$LT$b::hello",
         ] {
             assert_eq!(clean(name), name);
         }
@@ -109,30 +118,30 @@ mod tests {
     #[test]
     fn decodes_each_named_escape() {
         assert_eq!(
-            clean("a$SP$b$BP$c$RF$d$LT$e$GT$f$LP$g$RP$h$C$i"),
+            legacy("a$SP$b$BP$c$RF$d$LT$e$GT$f$LP$g$RP$h$C$i"),
             "a@b*c&d<e>f(g)h,i"
         );
     }
 
     #[test]
     fn decodes_hex_escapes() {
-        assert_eq!(clean("a$u20$b$u5b$c$u5d$d$u7b$e$u7d$"), "a b[c]d{e}");
+        assert_eq!(legacy("a$u20$b$u5b$c$u5d$d$u7b$e$u7d$"), "a b[c]d{e}");
     }
 
     #[test]
     fn keeps_unknown_escapes() {
-        assert_eq!(clean("a$ZZ$b$u$c$uxyz$d"), "a$ZZ$b$u$c$uxyz$d");
+        assert_eq!(legacy("a$ZZ$b$u$c$uxyz$d"), "a$ZZ$b$u$c$uxyz$d");
     }
 
     #[test]
     fn dots_become_a_path_separator() {
-        assert_eq!(clean("a..b$LT$c..d$GT$"), "a::b<c::d>");
+        assert_eq!(legacy("a..b$LT$c..d$GT$"), "a::b<c::d>");
     }
 
     #[test]
     fn trait_impl_reads_whole() {
         assert_eq!(
-            clean("_$LT$m..Wrap$LT$T$GT$$u20$as$u20$core..fmt..Display$GT$::fmt"),
+            legacy("_$LT$m..Wrap$LT$T$GT$$u20$as$u20$core..fmt..Display$GT$::fmt"),
             "<m::Wrap<T> as core::fmt::Display>::fmt"
         );
     }
@@ -140,11 +149,11 @@ mod tests {
     #[test]
     fn impl_block_reads_whole() {
         assert_eq!(
-            clean("core::ptr::const_ptr::_$LT$impl$u20$$BP$const$u20$T$GT$::is_aligned_to"),
+            legacy("core::ptr::const_ptr::_$LT$impl$u20$$BP$const$u20$T$GT$::is_aligned_to"),
             "core::ptr::const_ptr::<impl *const T>::is_aligned_to"
         );
         assert_eq!(
-            clean(
+            legacy(
                 "_$LT$T$u20$as$u20$alloc..slice..$LT$impl$u20$$u5b$T$u5d$$GT$..to_vec_in..ConvertVec$GT$::to_vec"
             ),
             "<T as alloc::slice::<impl [T]>::to_vec_in::ConvertVec>::to_vec"
@@ -154,7 +163,7 @@ mod tests {
     #[test]
     fn closures_read_with_braces() {
         assert_eq!(
-            clean("main::$u7b$$u7b$closure$u7d$$u7d$"),
+            legacy("main::$u7b$$u7b$closure$u7d$$u7d$"),
             "main::{{closure}}"
         );
     }

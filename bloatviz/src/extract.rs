@@ -199,7 +199,8 @@ mod tests {
 
     #[test]
     fn symbol_sources_read_legacy_names() {
-        let row = "_$LT$m..Wrap$LT$T$GT$$u20$as$u20$core..fmt..Display$GT$::fmt\t1\t1";
+        let row =
+            "_$LT$m..Wrap$LT$T$GT$$u20$as$u20$core..fmt..Display$GT$::fmt::h0123456789abcdef\t1\t1";
         for source in [InfoSource::ShortSymbols, InfoSource::FullSymbols] {
             let header = format!("{}\tvmsize\tfilesize", source.as_option());
             let items = parse_from(source, &[&header, row]);
@@ -219,11 +220,11 @@ mod tests {
 
     #[test]
     fn other_sources_keep_their_names() {
-        let row = "a$LT$b\t1\t1";
+        let row = "a$LT$b::h0123456789abcdef\t1\t1";
         for source in [InfoSource::CompileUnits, InfoSource::RawSymbols] {
             let header = format!("{}\tvmsize\tfilesize", source.as_option());
             let items = parse_from(source, &[&header, row]);
-            assert_eq!(items[0].0, "a$LT$b");
+            assert_eq!(items[0].0, "a$LT$b::h0123456789abcdef");
         }
     }
 
