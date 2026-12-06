@@ -528,17 +528,15 @@ mod test {
             [crate::style::ColorTheme::DEFAULT.name()],
             "--theme default in arg-reference.md"
         );
-        let text = section.join("\n");
-        let listed = words(&text);
-        let themes = crate::style::ColorTheme::all_variants();
-        let missing: Vec<_> = themes
+        let listed: BTreeSet<_> = section
             .iter()
-            .map(crate::style::ColorTheme::name)
-            .filter(|name| !listed.contains(name))
+            .skip_while(|line| !line.ends_with("```txt"))
+            .skip(1)
+            .take_while(|line| !line.trim_start().starts_with("```"))
+            .flat_map(|line| line.split_whitespace())
             .collect();
-        assert!(
-            missing.is_empty(),
-            "themes arg-reference.md lacks: {missing:?}"
-        );
+        let themes = crate::style::ColorTheme::all_variants();
+        let expected: BTreeSet<_> = themes.iter().map(crate::style::ColorTheme::name).collect();
+        assert_eq!(listed, expected, "--theme values in arg-reference.md");
     }
 }
