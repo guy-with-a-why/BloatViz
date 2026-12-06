@@ -877,6 +877,12 @@ mod tests {
     }
 
     #[test]
+    fn empty_separator_splits_like_str_split() {
+        let split_on = strings(&[""]);
+        assert_eq!(split("a::b", &split_on), ["", "a", ":", ":", "b", ""]);
+    }
+
+    #[test]
     fn unbalanced_names_split_on_every_separator() {
         assert_eq!(
             split("a::operator<(b::C)", &COLONS),
