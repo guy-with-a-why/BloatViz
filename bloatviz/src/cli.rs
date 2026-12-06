@@ -396,10 +396,72 @@ pub enum CliError {
 
 #[cfg(test)]
 mod test {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     #[test]
     fn check_parser_invariants() {
         args().check_invariants(false)
+    }
+
+    const REFERENCE: &str = include_str!("../doc/arg-reference.md");
+
+    fn words(text: &str) -> BTreeSet<&str> {
+        text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            .filter(|word| !word.is_empty())
+            .collect()
+    }
+
+    fn flags(text: &str) -> BTreeSet<&str> {
+        words(text)
+            .into_iter()
+            .filter(|word| {
+                word.strip_prefix("--")
+                    .is_some_and(|name| name.starts_with(|c: char| c.is_ascii_lowercase()))
+                    || (word.len() == 2
+                        && word.starts_with('-')
+                        && word.as_bytes()[1].is_ascii_alphabetic())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn reference_lists_the_flags_in_the_help() {
+        let help = match args().run_inner(["--help", "--help"].as_slice()) {
+            Err(bpaf::ParseFailure::Stdout(doc, _)) => doc.monochrome(false),
+            other => panic!("expected the help text, got {other:?}"),
+        };
+        let (help, reference) = (flags(&help), flags(REFERENCE));
+        assert_eq!(
+            help.difference(&reference).collect::<Vec<_>>(),
+            Vec::<&&str>::new(),
+            "flags in --help --help that arg-reference.md lacks"
+        );
+        assert_eq!(
+            reference.difference(&help).collect::<Vec<_>>(),
+            Vec::<&&str>::new(),
+            "flags in arg-reference.md that --help --help lacks"
+        );
+    }
+
+    #[test]
+    fn reference_lists_every_value() {
+        use strum::VariantNames;
+
+        let reference = words(REFERENCE);
+        let themes = crate::style::ColorTheme::all_variants();
+        let values = bloatviz_bloaty::InfoSource::ALL_SOURCES
+            .map(bloatviz_bloaty::InfoSource::as_option)
+            .into_iter()
+            .chain(crate::generate::ColorMap::VARIANTS.iter().copied())
+            .chain(crate::style::ColorBy::VARIANTS.iter().copied())
+            .chain(crate::style::SizeBy::VARIANTS.iter().copied())
+            .chain(themes.iter().map(crate::style::ColorTheme::name));
+        let missing: Vec<_> = values.filter(|value| !reference.contains(value)).collect();
+        assert!(
+            missing.is_empty(),
+            "values arg-reference.md lacks: {missing:?}"
+        );
     }
 }
