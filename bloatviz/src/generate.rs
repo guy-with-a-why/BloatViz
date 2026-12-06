@@ -552,21 +552,23 @@ mod tests {
         v.iter().map(|s| (*s).to_owned()).collect()
     }
 
-    fn generator<'a>(
-        items: &[(&'a str, usize, usize)],
-        namespaces: &[&str],
-        excludes: &[&str],
-        split_on: &'a [String],
-    ) -> Result<Generator<'a>, TreeError> {
-        let items = items
+    fn bloaty_items<'a>(items: &[(&'a str, usize, usize)]) -> Vec<BloatyItem<'a>> {
+        items
             .iter()
             .map(|&(name, vmsize, filesize)| BloatyItem {
                 name: name.into(),
                 vmsize,
                 filesize,
             })
-            .collect::<Vec<_>>();
-        let items: &'a [BloatyItem<'a>] = Vec::leak(items);
+            .collect()
+    }
+
+    fn generator<'a>(
+        items: &'a [BloatyItem<'a>],
+        namespaces: &[&str],
+        excludes: &[&str],
+        split_on: &'a [String],
+    ) -> Result<Generator<'a>, TreeError> {
         let color = Colorizer::new(ColorTheme::Huebow, ColorMap::None, ColorBy::Random);
         Generator::new(
             items,
@@ -614,7 +616,7 @@ mod tests {
 
     #[test]
     fn splits_on_the_separator_and_adds_up_sizes() {
-        let tree = render(&generator(ITEMS, &[], &[], &COLONS).unwrap());
+        let tree = render(&generator(&bloaty_items(ITEMS), &[], &[], &COLONS).unwrap());
         let expected = concat!(
             "std 18/23\n",
             "  io 15/20\n",
@@ -628,7 +630,7 @@ mod tests {
 
     #[test]
     fn no_separator_keeps_names_whole() {
-        let tree = render(&generator(ITEMS, &[], &[], &[]).unwrap());
+        let tree = render(&generator(&bloaty_items(ITEMS), &[], &[], &[]).unwrap());
         let expected = concat!(
             "std::io::read 10/20 sym\n",
             "std::io::write 5/0 sym\n",
@@ -642,14 +644,15 @@ mod tests {
     fn every_separator_splits() {
         let split = strings(&["::", "."]);
         let items = [("a::b.c", 1, 1), ("a::d", 2, 2)];
-        let tree = render(&generator(&items, &[], &[], &split).unwrap());
+        let tree = render(&generator(&bloaty_items(&items), &[], &[], &split).unwrap());
         let expected = concat!("a 3/3\n", "  b 1/1\n", "    c 1/1 sym\n", "  d 2/2 sym\n");
         assert_eq!(tree, expected);
     }
 
     #[test]
     fn nodes_keep_their_full_name() {
-        let generator = generator(ITEMS, &[], &[], &COLONS).unwrap();
+        let items = bloaty_items(ITEMS);
+        let generator = generator(&items, &[], &[], &COLONS).unwrap();
         let full = |segment: &str| {
             let node = generator.tree.iter().find(|n| n.data().matches(segment));
             node.unwrap().data().full().to_owned()
@@ -661,27 +664,27 @@ mod tests {
     #[test]
     fn symbol_can_hold_children() {
         let items = [("foo::bar", 2, 2), ("foo", 1, 1)];
-        let tree = render(&generator(&items, &[], &[], &COLONS).unwrap());
+        let tree = render(&generator(&bloaty_items(&items), &[], &[], &COLONS).unwrap());
         assert_eq!(tree, "foo 3/3 sym\n  bar 2/2 sym\n");
     }
 
     #[test]
     fn symbol_listed_first_can_hold_children() {
         let items = [("foo", 1, 1), ("foo::bar", 2, 2)];
-        let tree = render(&generator(&items, &[], &[], &COLONS).unwrap());
+        let tree = render(&generator(&bloaty_items(&items), &[], &[], &COLONS).unwrap());
         assert_eq!(tree, "foo 3/3 sym\n  bar 2/2 sym\n");
     }
 
     #[test]
     fn duplicate_symbol_is_an_error() {
         let items = [("std::fmt", 1, 1), ("std::fmt", 2, 2)];
-        let err = generator(&items, &[], &[], &COLONS).unwrap_err();
+        let err = generator(&bloaty_items(&items), &[], &[], &COLONS).unwrap_err();
         assert!(matches!(err, TreeError::DuplicateSymbol(ref s) if s == "std::fmt"));
     }
 
     #[test]
     fn namespace_keeps_only_matches() {
-        let tree = render(&generator(ITEMS, &["std"], &[], &COLONS).unwrap());
+        let tree = render(&generator(&bloaty_items(ITEMS), &["std"], &[], &COLONS).unwrap());
         let expected = concat!(
             "std 18/23\n",
             "  io 15/20\n",
@@ -694,7 +697,8 @@ mod tests {
 
     #[test]
     fn each_namespace_keeps_its_matches() {
-        let tree = render(&generator(ITEMS, &["std::io", "main"], &[], &COLONS).unwrap());
+        let tree =
+            render(&generator(&bloaty_items(ITEMS), &["std::io", "main"], &[], &COLONS).unwrap());
         let expected = concat!(
             "std 15/20\n",
             "  io 15/20\n",
@@ -707,13 +711,14 @@ mod tests {
 
     #[test]
     fn exclude_drops_matches() {
-        let tree = render(&generator(ITEMS, &[], &["std::io"], &COLONS).unwrap());
+        let tree = render(&generator(&bloaty_items(ITEMS), &[], &["std::io"], &COLONS).unwrap());
         assert_eq!(tree, "std 3/3\n  fmt 3/3 sym\nmain 1/2 sym\n");
     }
 
     #[test]
     fn exclude_wins_inside_a_namespace() {
-        let tree = render(&generator(ITEMS, &["std"], &["std::fmt"], &COLONS).unwrap());
+        let tree =
+            render(&generator(&bloaty_items(ITEMS), &["std"], &["std::fmt"], &COLONS).unwrap());
         let expected = concat!(
             "std 15/20\n",
             "  io 15/20\n",
@@ -726,23 +731,23 @@ mod tests {
     #[test]
     fn trailing_star_matches_a_prefix() {
         let items = [("stdio::init", 1, 1), ("std::fmt", 2, 2), ("main", 4, 4)];
-        let kept = render(&generator(&items, &["std*"], &[], &COLONS).unwrap());
+        let kept = render(&generator(&bloaty_items(&items), &["std*"], &[], &COLONS).unwrap());
         assert_eq!(kept, "stdio 1/1\n  init 1/1 sym\nstd 2/2\n  fmt 2/2 sym\n");
-        let dropped = render(&generator(&items, &[], &["std*"], &COLONS).unwrap());
+        let dropped = render(&generator(&bloaty_items(&items), &[], &["std*"], &COLONS).unwrap());
         assert_eq!(dropped, "main 4/4 sym\n");
     }
 
     #[test]
     fn namespace_matches_whole_segments() {
         let items = [("std::fmt", 2, 2), ("stdio_init", 1, 1), ("std", 4, 4)];
-        let tree = render(&generator(&items, &["std"], &[], &COLONS).unwrap());
+        let tree = render(&generator(&bloaty_items(&items), &["std"], &[], &COLONS).unwrap());
         assert_eq!(tree, "std 6/6 sym\n  fmt 2/2 sym\n");
     }
 
     #[test]
     fn exclude_matches_whole_segments() {
         let items = [("std::io", 2, 2), ("std::iovec", 1, 1)];
-        let tree = render(&generator(&items, &[], &["std::io"], &COLONS).unwrap());
+        let tree = render(&generator(&bloaty_items(&items), &[], &["std::io"], &COLONS).unwrap());
         assert_eq!(tree, "std 1/1\n  iovec 1/1 sym\n");
     }
 
@@ -750,14 +755,14 @@ mod tests {
     fn filter_segments_end_at_every_separator() {
         let split = strings(&["::", "_"]);
         let items = [("std::io_read", 1, 1), ("std::iovec", 2, 2)];
-        let tree = render(&generator(&items, &["std_io"], &[], &split).unwrap());
+        let tree = render(&generator(&bloaty_items(&items), &["std_io"], &[], &split).unwrap());
         assert_eq!(tree, "std 1/1\n  io 1/1\n    read 1/1 sym\n");
     }
 
     #[test]
     fn without_a_separator_a_filter_matches_the_whole_name() {
         let items = [("std", 1, 1), ("std::fmt", 2, 2)];
-        let tree = render(&generator(&items, &["std"], &[], &[]).unwrap());
+        let tree = render(&generator(&bloaty_items(&items), &["std"], &[], &[]).unwrap());
         assert_eq!(tree, "std 1/1 sym\n");
     }
 }
