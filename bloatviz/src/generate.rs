@@ -41,7 +41,7 @@ pub struct Generator<'a> {
     name: Option<&'a str>,
     max_depth: Option<usize>,
     size_by: SizeBy,
-    blame: Option<&'a Blame>,
+    blame: Option<&'a Blame<'a>>,
 }
 
 impl<'a> Generator<'a> {
@@ -122,7 +122,7 @@ impl<'a> Generator<'a> {
     }
 
     /// Sets the commits behind each `path:line` name, for colouring by age and for each box's details.
-    pub fn set_blame(&mut self, blame: &'a Blame) {
+    pub fn set_blame(&mut self, blame: &'a Blame<'a>) {
         self.blame = Some(blame);
     }
 
@@ -231,7 +231,7 @@ impl<'a> Generator<'a> {
                 })
                 .pipe(
                     |group| match self.blame.and_then(|b| b.get(item.other().0.full())) {
-                        Some(commit) => group.set("x-sv-blame", commit.describe()),
+                        Some(commit) => group.set("x-sv-blame", commit.to_string()),
                         None => group,
                     },
                 )
