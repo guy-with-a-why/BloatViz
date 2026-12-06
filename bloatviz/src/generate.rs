@@ -188,7 +188,7 @@ impl<'a> Generator<'a> {
         }
 
         let tree = self.tree.as_ref();
-        let tree = self.color.paint_tree(tree, self.blame);
+        let tree = self.color.paint_tree(tree, self.blame, self.size_by);
 
         let bounds = Rectangle::from_points(0., 0., 1180., 900.);
         let items = {
@@ -384,6 +384,16 @@ fn selects(filter: &str, name: &str, split_on: &[String]) -> bool {
 }
 
 impl SizeBy {
+    /// The node's own size, without its children.
+    pub(crate) fn own<T>(self, path: &SizedPathSegment<T>) -> usize {
+        let own = path.own_size();
+        match self {
+            Self::Vmsize => own.vmsize,
+            Self::Filesize => own.filesize,
+            Self::Totalsize => own.vmsize + own.filesize,
+        }
+    }
+
     fn size<T>(self, path: &SizedPathSegment<T>) -> usize {
         let total = path.total_size();
         match self {

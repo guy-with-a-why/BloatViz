@@ -8,7 +8,7 @@ use tap::Conv;
 use crate::{
     blame::Blame,
     generate::{PathSegment, SizeInfo, SizedPathSegment},
-    style::{ColorBy, ColorTheme},
+    style::{ColorBy, ColorTheme, SizeBy},
     tree::{Arena, Node},
 };
 
@@ -104,6 +104,7 @@ impl Colorizer {
         self,
         tree: Arena<&'t SizedPathSegment<()>, S>,
         blame: Option<&Blame>,
+        size_by: SizeBy,
     ) -> Arena<SizedPathSegment<'t, ColorData>, S> {
         let mut tree = match self.method {
             ColorBy::Random => {
@@ -231,8 +232,7 @@ impl Colorizer {
                             .descendants(node.id())
                             .filter_map(|n| {
                                 let commit = blame?.get(n.data().full())?;
-                                let size = n.data().own_size();
-                                Some((commit.time as f64, (size.vmsize + size.filesize) as f64))
+                                Some((commit.time as f64, size_by.own(n.data()) as f64))
                             })
                             .fold((0., 0.), |(sum, weight), (time, w)| {
                                 (sum + time * w, weight + w)
@@ -360,7 +360,6 @@ impl InnerColorData {
 mod tests {
     use super::*;
     use crate::generate::{BloatyItem, Generator};
-    use crate::style::SizeBy;
 
     /// Paints the tree built from `names` split on `::` and returns each node's value in insertion order, root first.
     fn values(names: &[&str], by: ColorBy, map: ColorMap) -> Vec<f64> {
@@ -376,7 +375,7 @@ mod tests {
         let colorizer = Colorizer::new(ColorTheme::Huebow, map, by);
         let generator =
             Generator::new(&items, vec![], vec![], &split, colorizer, SizeBy::Vmsize).unwrap();
-        let painted = colorizer.paint_tree(generator.tree.as_ref(), None);
+        let painted = colorizer.paint_tree(generator.tree.as_ref(), None, SizeBy::Vmsize);
         painted
             .iter()
             .map(|n| n.data().other().1.0.value().unwrap())
@@ -442,19 +441,32 @@ mod tests {
 
     /// Paints `(name, size)` items by age and returns each node's value in insertion order, root first.
     fn ages(items: &[(&str, usize)], blame: &Blame, map: ColorMap) -> Vec<Option<f64>> {
+        let items = items
+            .iter()
+            .map(|&(name, size)| (name, size, size))
+            .collect::<Vec<_>>();
+        ages_by(&items, blame, map, SizeBy::Vmsize)
+    }
+
+    /// As [`ages`], with `(name, vmsize, filesize)` items, weighted by `size_by`.
+    fn ages_by(
+        items: &[(&str, usize, usize)],
+        blame: &Blame,
+        map: ColorMap,
+        size_by: SizeBy,
+    ) -> Vec<Option<f64>> {
         let split = vec!["::".to_owned()];
         let items = items
             .iter()
-            .map(|&(name, size)| BloatyItem {
+            .map(|&(name, vmsize, filesize)| BloatyItem {
                 name: name.into(),
-                vmsize: size,
-                filesize: size,
+                vmsize,
+                filesize,
             })
             .collect::<Vec<_>>();
         let colorizer = Colorizer::new(ColorTheme::Huebow, map, ColorBy::Age);
-        let generator =
-            Generator::new(&items, vec![], vec![], &split, colorizer, SizeBy::Vmsize).unwrap();
-        let painted = colorizer.paint_tree(generator.tree.as_ref(), Some(blame));
+        let generator = Generator::new(&items, vec![], vec![], &split, colorizer, size_by).unwrap();
+        let painted = colorizer.paint_tree(generator.tree.as_ref(), Some(blame), size_by);
         painted
             .iter()
             .map(|n| n.data().other().1.0.value())
@@ -475,6 +487,16 @@ mod tests {
     }
 
     #[test]
+    fn age_weights_lines_by_the_layout_size() {
+        let blame = Blame::from_times(&[("a::x", 0), ("a::y", 400)]);
+        let items = [("a::x", 3, 1), ("a::y", 1, 3)];
+        let by_vm = ages_by(&items, &blame, ColorMap::None, SizeBy::Vmsize);
+        let by_file = ages_by(&items, &blame, ColorMap::None, SizeBy::Filesize);
+        assert_eq!(by_vm[1], Some(0.25));
+        assert_eq!(by_file[1], Some(0.75));
+    }
+
+    #[test]
     fn age_without_blame_leaves_every_node_unknown() {
         let colorizer = Colorizer::new(ColorTheme::Huebow, ColorMap::Uniform, ColorBy::Age);
         let split = vec!["::".to_owned()];
@@ -485,7 +507,7 @@ mod tests {
         }];
         let generator =
             Generator::new(&items, vec![], vec![], &split, colorizer, SizeBy::Vmsize).unwrap();
-        let painted = colorizer.paint_tree(generator.tree.as_ref(), None);
+        let painted = colorizer.paint_tree(generator.tree.as_ref(), None, SizeBy::Vmsize);
         for node in painted.iter() {
             assert_eq!(colorizer.color_node(node.data().other().1), UNKNOWN);
         }
