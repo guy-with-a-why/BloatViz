@@ -181,7 +181,7 @@ impl<T, S> Arena<T, S> {
         node.children.iter().map(|i| &self.nodes[*i])
     }
 
-    pub(crate) fn descendents(&self, id: NodeId) -> impl Iterator<Item = &Node<T>> {
+    pub(crate) fn descendants(&self, id: NodeId) -> impl Iterator<Item = &Node<T>> {
         let mut out = Vec::new();
         let mut queue = vec![self.get(id)];
         while let Some(next) = queue.pop() {
