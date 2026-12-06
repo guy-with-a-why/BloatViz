@@ -50,8 +50,8 @@ In addition the following environment variables can be used by the program:
     ```
   * Append `-reversed` or `-rev` to the name to reverse the gradient direction
 * `--map-colors=MAP` — Colour mappers define how nodes get mapped to a position on the colour gradient. Different mapping modes highlight different patterns in the data, so are useful under differing circumstances.
-  * `none` — **Default** — Performs no mapping
-  * `rescale` — Linearly rescales values such that the lowest value has the lowest colour in the gradient and the highest value has the highest colour.
+  * `none` — Performs no mapping
+  * `rescale` — **Default** — Linearly rescales values such that the lowest value has the lowest colour in the gradient and the highest value has the highest colour.
   * `uniform` — Non-linearly remaps colors so that all differences between consecutive values are the same.
   * `square` — Performs a rescale (as above), then squares each value. This has the effect of increasing the contrast for the high values while decreasing it for the low ones.
   * `sqrt` — Performs a rescale (as above), then square roots each value. This has the opposite effect as squaring.

@@ -18,6 +18,8 @@ use crate::{
 };
 
 mod arg_help;
+#[cfg(test)]
+mod reference_tests;
 
 /// Command Line Arguments for bloatviz
 #[derive(Debug, Clone)]
@@ -337,7 +339,7 @@ impl Args {
         let theme = self
             .style_args
             .theme_info
-            .map_or(crate::style::ColorTheme::Huebow, |t| t.0);
+            .map_or(crate::style::ColorTheme::DEFAULT, |t| t.0);
         let reversed = self.style_args.theme_info.is_some_and(|t| t.1);
         let color = Colorizer::new(theme, self.style_args.map_colors, self.style_args.color_by)
             .reverse(reversed);

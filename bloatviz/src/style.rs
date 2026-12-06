@@ -51,6 +51,9 @@ pub enum ColorTheme {
 }
 
 impl ColorTheme {
+    /// The theme used when `--theme` isn't given.
+    pub(crate) const DEFAULT: Self = Self::Huebow;
+
     /// The theme's name, as `--theme` takes it.
     #[must_use]
     pub fn name(&self) -> &'static str {
