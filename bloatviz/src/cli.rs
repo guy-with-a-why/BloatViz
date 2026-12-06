@@ -424,6 +424,17 @@ mod test {
             .collect()
     }
 
+    /// Fails with what the code has that the reference lacks, and the reverse.
+    #[track_caller]
+    fn assert_same(what: &str, code: &BTreeSet<&str>, reference: &BTreeSet<&str>) {
+        let missing: Vec<_> = code.difference(reference).collect();
+        let extra: Vec<_> = reference.difference(code).collect();
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "{what} in arg-reference.md: missing {missing:?}, extra {extra:?}"
+        );
+    }
+
     #[test]
     fn reference_lists_the_flags_in_the_help() {
         let help = args()
@@ -441,16 +452,7 @@ mod test {
                 .filter(|line| line.starts_with("* `-"))
                 .map(|line| line.split('—').next().unwrap_or(line)),
         );
-        assert_eq!(
-            help.difference(&reference).collect::<Vec<_>>(),
-            Vec::<&&str>::new(),
-            "flags in --help --help that arg-reference.md lacks"
-        );
-        assert_eq!(
-            reference.difference(&help).collect::<Vec<_>>(),
-            Vec::<&&str>::new(),
-            "flags in arg-reference.md that --help --help lacks"
-        );
+        assert_same("flags", &help, &reference);
     }
 
     /// The reference's lines for `flag`: its own and the ones under it, up to the next option or heading.
@@ -491,7 +493,7 @@ mod test {
     fn check_values(flag: &str, values: &[&str], default: &str) {
         let (listed, defaults) = bullets(&section(flag));
         let expected: BTreeSet<_> = values.iter().copied().collect();
-        assert_eq!(listed, expected, "--{flag} values in arg-reference.md");
+        assert_same(&format!("--{flag} values"), &expected, &listed);
         assert_eq!(defaults, [default], "--{flag} default in arg-reference.md");
     }
 
@@ -545,6 +547,6 @@ mod test {
             .collect();
         let themes = crate::style::ColorTheme::all_variants();
         let expected: BTreeSet<_> = themes.iter().map(crate::style::ColorTheme::name).collect();
-        assert_eq!(listed, expected, "--theme values in arg-reference.md");
+        assert_same("--theme values", &expected, &listed);
     }
 }
