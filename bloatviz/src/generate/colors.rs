@@ -93,7 +93,7 @@ impl Colorizer {
                 let c = match data.0.reversed(self.reversed) {
                     InnerColorData::Rational { num, denom } => other.eval_rational(num, denom),
                     InnerColorData::Real(f) => other.eval_continuous(f),
-                    InnerColorData::Unknown => unreachable!("returned above"),
+                    InnerColorData::Unknown => return UNKNOWN.to_owned(),
                 };
                 format!("rgb({} {} {})", c.r, c.g, c.b)
             }
@@ -501,6 +501,20 @@ mod tests {
         let blame = Blame::from_times(&[("a::x", 100), ("a::y", 100)]);
         let got = ages(&[("a::x", 1), ("a::y", 1)], &blame, ColorMap::None);
         assert!(got.iter().all(|v| *v == Some(0.5)), "{got:?}");
+    }
+
+    #[test]
+    fn unknown_data_is_grey_in_every_theme() {
+        let colorizer = Colorizer::new(
+            ColorTheme::Colorous(crate::style::ColorousGradient::Viridis),
+            ColorMap::None,
+            ColorBy::Age,
+        )
+        .reverse(true);
+        assert_eq!(
+            colorizer.color_node(ColorData(InnerColorData::Unknown)),
+            UNKNOWN
+        );
     }
 
     #[test]
